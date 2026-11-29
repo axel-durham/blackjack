@@ -1,16 +1,22 @@
 # Validation
 
-- **26 Node tests** (`npm test`):
-  - Every cell of the H17 pair, soft and hard charts is checked against the Blackjack Apprenticeship chart, cell by cell. S17 and double-deck differences, late surrender (including 17 v A under H17, no surrender on three cards, and 8,8 splitting before surrender) and fallbacks (no double on 3+ cards, Ds → stand, no-DAS splits) are covered too.
+- **37 Node tests** (`npm test`):
+  - Every cell of the H17 pair, soft and hard charts is checked against the Blackjack Apprenticeship chart, cell by cell. S17 and double-deck differences, late surrender (including 17 v A under H17, no surrender on three cards, and 8,8 splitting before surrender), RSA (resplitting aces up to 4 hands), and fallbacks (no double on 3+ cards, Ds → stand, no-DAS splits) are covered too.
   - Every BJA index play is checked on both sides of its index (e.g. 16 v 10 stands at RC +1 and hits at RC 0; 15 v A surrenders at −1 but not −2 under H17).
   - Drill generators are fuzzed across 6D H17/S17, no surrender, 2D, and the expanded sets. Each generated hand actually exercises its deviation exactly when the count says it should.
   - Computed plays never fire at a neutral count. The expanded set never changes a no-count answer.
   - 400 simulated rounds at a 5-seat table: every dealt card is eventually seen, the running count matches the visible cards, and every hand settles. Hero decisions and insurance prompts are requested and honored.
   - True count flooring, half-deck tray estimates, bet ramp and wong-out.
   - `sw.js` precaches every shipped module and nothing that's missing.
+  - **Las Vegas 3:2 EV calculator & Monte Carlo generator** (`tests/ev.test.js`):
+    - Exact round-by-round equivalence between `scripts/sim-engine.js` and `engine/table.js` + `engine/strategy.js` across 6D H17/S17/LS/RSA and 2D H17/NDAS/S17 shoes.
+    - All 104 pre-simulated profiles in `engine/evdata.js` (150M rounds each, 15.6B rounds total) verified against published Las Vegas flat-bet house edges (e.g. 6D H17 DAS LS −0.567%, RSA +0.08%, S17 vs H17 +0.20%, 2D DAS vs NDAS +0.17%), monotonic TC EV slope, and single-hand SD (~1.14–1.16).
+    - Closed-form EV/hr, SCORE × N0 = 1,000,000, RoR = exp(−2 / Kelly), Trip RoR bounds, Wong-out comparisons, Kelly-optimal chip-rounded ramp solver, and trainer ramp round-trips.
+  - **Session Results Log** (`tests/log.test.js`): cumulative Actual vs. EV, additive variance/SD, z-score, per-casino breakdown, trip filtering, RFC-4180 CSV/JSON export & import round-trips, deduplicating merges, and GitHub Gist sync.
 - **EV cross-check** (`npm run check`): the model agrees with basic strategy on 309 of 310 cells for 6D and 8D. The one exception is 15 v A surrender under H17, which BJA itself indexes at −1. For S17 the exception is A,7 v 2, a known borderline double. Every published BJA index is reproduced within ±1. Insurance breaks even at TC +3.2. Double deck agrees on 304–305 of 310 cells against the Wizard of Odds chart; the remaining cells are near-zero-EV borderline plays (9 v 2, A,3 v 4, A,6 v 2, 6,6 v 7 and 7,7 v 8 DAS splits). Borderline cells are drilled as running-count plays (0+ / 0−).
 - Spot checks against published extras beyond BJA: 12 v 5 −2 ✓, 12 v 6 (S17) −1 ✓, 14 v 10 surrender +3 ✓, 9,9 v 7 +3 ✓, 13 v 2 (S17) −1 ✓, 15 v A surrender (S17) +2 ✓, 13 v 3 −3 (published −2).
-- **Browser QA** at 375 px mobile width: all six tabs render with no console errors. Also exercised:
+- **Browser QA** at 375 px mobile width: all eight tabs render with no console errors. Also exercised:
+  - EV Calculator presets (`Strip / TI 6D`, `Locals 2D Pitch`, `Strip High Limit 6D`), Kelly 1% RoR solver (including infeasible-RoR warning at $100 min / $25k bankroll), Wong-out comparison row click, inline variance cone + Trip RoR, and "Use in trainer" sync to the top rules pill.
   - Wrong-answer feedback with the chart row
   - Index drill feedback with the TC math
   - Full-table counting, including splits, busts and count prompts

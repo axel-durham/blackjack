@@ -96,3 +96,25 @@ test('hero decisions are requested and honored', () => {
   }
   assert.ok(decisions > 30);
 });
+
+test('RSA allows resplitting aces up to 4 hands when enabled', () => {
+  const mkShoe = (ranks) => {
+    const cards = ranks.map((r) => ({ rank: r, suit: '♠' }));
+    let i = 0;
+    return {
+      draw: () => cards[i++],
+      get remaining() { return cards.length - i; },
+      get pastCut() { return false; },
+      shuffle() {},
+    };
+  };
+  // Deal order: P1(A), D1(6), P2(A), D2(T) -> split -> H0 draws A -> resplit -> H0 draws 9, H1 draws T, H2 draws 8 -> dealer draws 5 (21)
+  const ranks = ['A', '6', 'A', 'T', 'A', '9', 'T', '8', '5'];
+  const tRsa = new TableState(mkShoe(ranks), { ...DEFAULT_RULES, rsa: true }, 1);
+  for (const _ of playRound(tRsa, [1])) { /* auto */ }
+  assert.equal(tRsa.seats[0].hands.length, 3);
+
+  const tNoRsa = new TableState(mkShoe(ranks), { ...DEFAULT_RULES, rsa: false }, 1);
+  for (const _ of playRound(tNoRsa, [1])) { /* auto */ }
+  assert.equal(tNoRsa.seats[0].hands.length, 2);
+});

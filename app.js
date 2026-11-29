@@ -6,11 +6,12 @@ import * as basic from './views/basic.js';
 import * as index from './views/index.js';
 import * as count from './views/count.js';
 import * as bet from './views/bet.js';
+import * as ev from './views/ev.js';
 import * as sim from './views/sim.js';
 import * as chartsView from './views/charts.js';
 import * as fill from './views/fill.js';
 
-const VIEWS = { basic, index, count, bet, sim, fill, charts: chartsView };
+const VIEWS = { basic, index, count, bet, ev, sim, fill, charts: chartsView };
 // Charts shows current stats, so it re-renders on every visit; every other tab stays
 // mounted (hidden) so a drill or casino session survives a trip to the charts.
 const FRESH_EACH_VISIT = new Set(['charts']);
@@ -100,6 +101,7 @@ function buildSettings() {
           (v) => { r.h17 = v === 'h17'; changed(true); }),
         toggle('Double after split', () => r.das, (v) => { r.das = v; changed(true); }),
         toggle('Late surrender', () => r.surrender, (v) => { r.surrender = v; changed(true); }),
+        toggle('Resplit aces (RSA)', () => !!r.rsa, (v) => { r.rsa = v; changed(true); }, 'Allow resplitting aces up to 4 hands (Casino)'),
         select('Penetration', [[0.65, '65%'], [0.7, '70%'], [0.75, '75%'], [0.8, '80%'], [0.85, '85%']], () => r.penetration,
           (v) => { r.penetration = Number(v); changed(true); }, 'Where the cut card sits (Count & Casino)')),
       h('div', { class: 'section-title' }, 'Deviations'),
@@ -116,7 +118,7 @@ function buildSettings() {
             onchange: (e) => { ramp.unit = Math.max(1, Number(e.target.value) || 1); changed(); } })),
         toggle('Bet with chips', () => settings.chips, (v) => { settings.chips = v; changed(); }, 'Casino and Bet drill: stack $ chips instead of tapping unit buttons'),
         toggle('Wong out', () => ramp.wongOut, (v) => { ramp.wongOut = v; changed(); }, 'Sit out (bet 0) when the count drops'),
-        select('Wong out at', [[-1, 'TC −1 or lower'], [-2, 'TC −2 or lower'], [-3, 'TC −3 or lower']], () => ramp.wongOutAt,
+        select('Wong out at', [[-1, 'TC −1 or lower'], [-2, 'TC −2 or lower'], [-3, 'TC −3 or lower'], [-4, 'TC −4 or lower']], () => ramp.wongOutAt,
           (v) => { ramp.wongOutAt = Number(v); changed(); }),
         h('button', { class: 'btn ghost', onclick: () => { Object.assign(ramp, structuredClone(DEFAULT_RAMP), { units: [...DEFAULT_RAMP.units] }); changed(); buildSettings(); } }, 'Reset ramp')),
       h('div', { class: 'section-title' }, 'Practice'),

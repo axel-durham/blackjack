@@ -3,6 +3,7 @@ import { DEFAULT_RAMP } from './engine/betting.js';
 
 const KEY_SETTINGS = 'bjlab.settings.v1';
 const KEY_STATS = 'bjlab.stats.v1';
+const KEY_LOG = 'bjlab.log.v1';
 
 export const DEFAULT_SETTINGS = {
   rules: { ...DEFAULT_RULES, expanded: false },
@@ -14,6 +15,22 @@ export const DEFAULT_SETTINGS = {
   countDisplay: 'rc', // tc | rc | tray — how the Index drill shows the count
   count: { speed: 2, players: 4, askTc: false },
   sim: { players: 3, speed: 1, checks: true },
+  ev: {
+    preset: 'ti-6d',
+    rules: { decks: 6, h17: true, das: true, surrender: true, rsa: true, penetration: 0.75 },
+    deviations: true,
+    bankroll: 10000,
+    rph: 75,
+    wongOutAt: -2,
+    bets: [15, 15, 30, 60, 90, 120, 150],
+    tableMin: 15,
+    tableMax: 200,
+    chipStep: 5,
+    coneHours: 50,
+    tripBankroll: 2500,
+    tripHours: 12,
+  },
+  gist: { token: '', id: '', lastSync: null },
 };
 
 const blankStats = () => ({
@@ -54,9 +71,11 @@ function merge(base, saved) {
 
 export const settings = merge(structuredClone(DEFAULT_SETTINGS), read(KEY_SETTINGS));
 export const stats = merge(blankStats(), read(KEY_STATS));
+export const sessionLog = Array.isArray(read(KEY_LOG)) ? read(KEY_LOG) : [];
 
 export const saveSettings = () => write(KEY_SETTINGS, settings);
 export const saveStats = () => write(KEY_STATS, stats);
+export const saveLog = () => write(KEY_LOG, sessionLog);
 
 export function resetStats() {
   Object.assign(stats, blankStats());

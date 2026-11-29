@@ -109,7 +109,8 @@ export function* playRound(table, bets, heroSeats = []) {
       const hand = seat.hands[h];
       yield { type: 'turn', seat: i, hand: h };
       if (hand.cards.length === 1) yield deal(hand, i);
-      if (hand.fromAces || (handInfo(hand.cards).blackjack && seat.hands.length === 1)) {
+      const canResplitAces = hand.fromAces && rules.rsa && seat.hands.length < MAX_HANDS && handInfo(hand.cards).pair === 11;
+      if ((hand.fromAces && !canResplitAces) || (handInfo(hand.cards).blackjack && seat.hands.length === 1)) {
         hand.done = true;
         continue;
       }
@@ -118,7 +119,7 @@ export function* playRound(table, bets, heroSeats = []) {
         if (info.total >= 21) break;
         const legal = legalActions(hand.cards, rules, {
           afterSplit: seat.hands.length > 1,
-          canSplitMore: seat.hands.length < MAX_HANDS && !(hand.fromAces),
+          canSplitMore: seat.hands.length < MAX_HANDS && (!hand.fromAces || !!rules.rsa),
           splitAces: hand.fromAces,
         });
         const action = isHero(i)
@@ -144,7 +145,7 @@ export function* playRound(table, bets, heroSeats = []) {
           seat.hands.splice(h + 1, 0, twin);
           yield { type: 'split', seat: i, hand: h };
           yield deal(hand, i);
-          if (fromAces) break;
+          if (fromAces && !(rules.rsa && seat.hands.length < MAX_HANDS && handInfo(hand.cards).pair === 11)) break;
           continue;
         }
         yield deal(hand, i);

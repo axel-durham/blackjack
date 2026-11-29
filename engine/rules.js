@@ -4,6 +4,7 @@ export const DEFAULT_RULES = Object.freeze({
   h17: true,
   das: true,
   surrender: true,
+  rsa: false,
   decks: 6,
   penetration: 0.75,
 });
@@ -14,5 +15,6 @@ export function rulesLabel(r) {
     r.h17 ? 'H17' : 'S17',
     r.das ? 'DAS' : 'NDAS',
     r.surrender ? 'LS' : 'no surrender',
-  ].join(' · ');
+    r.rsa ? 'RSA' : null,
+  ].filter(Boolean).join(' · ');
 }

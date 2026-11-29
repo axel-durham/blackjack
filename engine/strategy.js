@@ -12,7 +12,10 @@ export const ACTIONS = {
 export function legalActions(cards, rules, { afterSplit = false, canSplitMore = true, splitAces = false } = {}) {
   const two = cards.length === 2;
   const info = handInfo(cards);
-  if (splitAces) return { H: false, S: true, D: false, P: false, R: false };
+  if (splitAces) {
+    const canResplit = !!(rules.rsa && two && info.pair === 11 && canSplitMore);
+    return { H: false, S: true, D: false, P: canResplit, R: false };
+  }
   return {
     H: true,
     S: true,
