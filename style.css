@@ -114,7 +114,7 @@ main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling
   position: relative;
 }
 .spot-label { font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; color: #b8d2c3; }
-.hand-total { font-family: Manrope, sans-serif; font-weight: 700; font-size: .95rem; color: #e7f1ea; }
+.hand-total { font-family: 'DM Sans', system-ui, sans-serif; font-weight: 700; font-size: .95rem; color: #e7f1ea; }
 .cards { display: flex; justify-content: center; gap: 8px; min-height: calc(var(--card-w) * 1.4); }
 .cards.overlap { gap: 0; }
 .cards.overlap .card + .card { margin-left: calc(var(--card-w) * -0.55); }
@@ -127,7 +127,7 @@ main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling
   border: 1px solid #d9dfd2;
   box-shadow: 0 2px 0 #0003, 0 4px 10px #0002;
   position: relative; flex-shrink: 0;
-  font-family: Manrope, sans-serif; font-weight: 800;
+  font-family: 'DM Sans', system-ui, sans-serif; font-weight: 700;
 }
 .card.fresh { animation: deal .18s ease-out; }
 .card .r { position: absolute; top: 5%; left: 9%; font-size: calc(var(--card-w) * .34); line-height: 1; letter-spacing: -.04em; }
