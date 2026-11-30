@@ -11,7 +11,7 @@ import { situationKey } from '../engine/scenarios.js';
 import { KIND_TO_TABLE } from './chartview.js';
 import { upValue } from '../engine/cards.js';
 import { actionBar, actionName } from './common.js';
-import { tableEl, shoeInfo, sleep } from './tableview.js';
+import { tableEl, shoeInfo, sleep, TABLE_SPEEDS, tablePace } from './tableview.js';
 
 export function render(root) {
   let alive = true;
@@ -39,7 +39,7 @@ export function render(root) {
         h('div', { class: 'small muted' }, 'Grade my plays against'),
         seg([[false, 'Basic strategy'], [true, 'Basic + deviations']], settings.deviations !== false, (v) => { settings.deviations = v; saveSettings(); draw(); }, 'Scoring'),
         h('div', { class: 'small muted' }, 'Dealing speed'),
-        seg([[1, 'Slow'], [2, 'Casino'], [3, 'Fast']], o.speed > 3 ? 2 : o.speed, (v) => { o.speed = v; saveSettings(); draw(); }),
+        seg(TABLE_SPEEDS, o.speed > 5 ? 3 : o.speed, (v) => { o.speed = v; saveSettings(); draw(); }, 'Speed'),
         h('label', { class: 'field' }, h('span', null, 'Betting', h('small', null, 'Off: flat 1-unit bets, no bet grading — just play the hands')),
           Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { o.betting = e.target.checked; saveSettings(); draw(); } }), { checked: o.betting })),
         o.betting && h('label', { class: 'field' }, h('span', null, 'Bet with chips', h('small', null, `Stack $ chips instead of tapping units ($${settings.ramp.unit} unit)`)),
@@ -73,7 +73,7 @@ export function render(root) {
     const hero = Math.floor(seats / 2);
     const names = Array.from({ length: seats }, (_, i) => `P${i + 1}`);
     const table = new TableState(new Shoe(rules.decks, rules.penetration), rules, seats);
-    const delay = [0, 750, 480, 260][o.speed] ?? 480;
+    const pace = tablePace(o.speed);
     const chips = o.betting && settings.chips;
     const fmt = (units) => (chips ? money(units, ramp.unit) : `${units}u`);
     const fmtSigned = (units) => (units > 0 ? '+' : units < 0 ? '−' : '') + fmt(Math.abs(units));
@@ -165,6 +165,10 @@ export function render(root) {
           const ev = step.value;
           if (ev.type === 'turn') {
             turn = { seat: ev.seat, hand: ev.hand };
+            if (ev.seat !== hero) {
+              draw();
+              await sleep(pace.turn, root);
+            }
             step = gen.next();
             continue;
           }
@@ -220,9 +224,18 @@ export function render(root) {
             step = gen.next(action);
             continue;
           }
-          if (ev.type !== 'settle' && ev.type !== 'split') {
+          if (ev.type === 'split') {
             draw();
-            await sleep(delay, root);
+            await sleep(Math.round(pace.turn * 0.6), root);
+          } else if (ev.type !== 'settle') {
+            draw();
+            if (ev.type === 'deal' && ev.hidden) {
+              await sleep(pace.postDeal, root);
+            } else if (ev.type === 'reveal') {
+              await sleep(pace.card + Math.round(pace.turn * 0.6), root);
+            } else {
+              await sleep(pace.card, root);
+            }
           }
           step = gen.next();
         }

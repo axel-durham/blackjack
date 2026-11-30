@@ -13,8 +13,8 @@ export const DEFAULT_SETTINGS = {
   chips: false, // bet with casino chips instead of unit buttons
   deviations: true, // Casino grades plays with index plays (false = basic strategy only)
   countDisplay: 'rc', // tc | rc | tray — how the Index drill shows the count
-  count: { speed: 2, players: 4, askTc: false },
-  sim: { players: 3, speed: 1, checks: true },
+  count: { speed: 2, tableSpeed: 2, players: 4, askTc: false },
+  sim: { players: 3, speed: 2, checks: true },
   ev: {
     preset: 'ti-6d',
     rules: { decks: 6, h17: true, das: true, surrender: true, rsa: true, penetration: 0.75 },

@@ -3,7 +3,7 @@ import { settings, saveSettings, stats, saveStats, pct } from '../store.js';
 import { buildDecks, shuffle, Shoe, hiLo, randInt } from '../engine/cards.js';
 import { signed, trueCount, plausibleTrueCounts } from '../engine/count.js';
 import { TableState, playRound } from '../engine/table.js';
-import { tableEl, shoeInfo, sleep } from './tableview.js';
+import { tableEl, shoeInfo, sleep, TABLE_SPEEDS, tablePace } from './tableview.js';
 
 let mode = 'table';
 
@@ -114,14 +114,15 @@ export function render(root) {
   function tableMode(el) {
     const opts = settings.count;
     opts.ask ??= 'random';
+    opts.tableSpeed ??= 2;
     let session = null;
     const optSlot = h('div', { class: 'panel' });
     const drawOpts = () => optSlot.replaceChildren(
-      h('p', { class: 'small' }, 'A real shoe is dealt to the whole table. Other players hit, split and double by basic strategy. Count every card, including the dealer’s hole card when it flips.'),
+      h('p', { class: 'small' }, 'A real shoe is dealt to the whole table with natural pauses after the initial deal (for pair cancellation), between seats, and before clearing the felt.'),
       h('div', { class: 'small muted' }, 'Players at the table'),
       seg([[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], opts.players, (v) => { opts.players = v; saveSettings(); drawOpts(); }, 'Players'),
       h('div', { class: 'small muted' }, 'Dealing speed'),
-      seg([[1, 'Slow'], [2, 'Casino'], [3, 'Fast'], [4, 'Pro']], opts.speed > 4 ? 2 : opts.speed, (v) => { opts.speed = v; saveSettings(); drawOpts(); }, 'Speed'),
+      seg(TABLE_SPEEDS, opts.tableSpeed, (v) => { opts.tableSpeed = v; saveSettings(); drawOpts(); }, 'Speed'),
       h('div', { class: 'small muted' }, 'Ask for the count'),
       seg([['round', 'Every round'], ['random', 'Randomly'], ['shoe', 'End of shoe']], opts.ask, (v) => { opts.ask = v; saveSettings(); drawOpts(); }, 'Ask'),
       h('label', { class: 'field' }, h('span', null, 'Also ask for true count'),
@@ -136,7 +137,7 @@ export function render(root) {
       session = token;
       const shoe = new Shoe(rules.decks, rules.penetration);
       const table = new TableState(shoe, rules, opts.players);
-      const delay = [0, 900, 600, 380, 220][opts.speed] ?? 600;
+      const pace = tablePace(opts.tableSpeed);
       const info = h('div');
       const felt = h('div');
       const prompt = h('div', { class: 'bar-slot prompt-sheet' });
@@ -190,14 +191,29 @@ export function render(root) {
             if (token.cancelled || !alive) return;
             if (ev.type === 'turn') {
               turn = { seat: ev.seat, hand: ev.hand };
+              draw(turn);
+              await sleep(pace.turn, root);
               continue;
             }
-            if (ev.type === 'settle' || ev.type === 'split') { draw(turn); continue; }
+            if (ev.type === 'settle') { draw(turn); continue; }
+            if (ev.type === 'split') {
+              draw(turn);
+              await sleep(Math.round(pace.turn * 0.6), root);
+              continue;
+            }
             draw(turn);
-            await sleep(delay, root);
+            if (ev.type === 'deal' && ev.hidden) {
+              // Beat after the 2-card initial deal finishes so you can cancel pairs.
+              await sleep(pace.postDeal, root);
+            } else if (ev.type === 'reveal') {
+              // Extra beat on the hole card flip before dealer draws.
+              await sleep(pace.card + Math.round(pace.turn * 0.6), root);
+            } else {
+              await sleep(pace.card, root);
+            }
           }
           draw(null);
-          await sleep(delay * 1.5, root);
+          await sleep(pace.settle, root);
           if (token.cancelled || !alive) return;
           sinceAsk++;
           const due = opts.ask === 'round' || (opts.ask === 'random' && sinceAsk >= askAfter) ||

@@ -51,6 +51,29 @@ export function shoeInfo(table, rules, { showCount = false, compact = false } = 
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Unified dealing speeds & natural casino rhythm for Count (Full table) and Casino modes.
+// Real dealers flick cards quickly (~450–600ms) but pause after the 2-card deal (pair cancellation),
+// between player turns, on the hole-card flip, and while settling/sweeping at the end of a round.
+export const TABLE_SPEEDS = Object.freeze([
+  [1, 'Learner'],
+  [2, 'Steady'],
+  [3, 'Casino'],
+  [4, 'Fast'],
+  [5, 'Pro'],
+]);
+
+const PACE = {
+  1: { card: 1000, postDeal: 1500, turn: 650, settle: 2500 },
+  2: { card: 750, postDeal: 1300, turn: 550, settle: 2200 },
+  3: { card: 550, postDeal: 1200, turn: 480, settle: 2000 },
+  4: { card: 380, postDeal: 800, turn: 320, settle: 1400 },
+  5: { card: 240, postDeal: 450, turn: 180, settle: 900 },
+};
+
+export function tablePace(speed) {
+  return PACE[speed] ?? PACE[3];
+}
+
 // Animation delay that also pauses while the tab owning `el` is hidden.
 export async function sleep(ms, el) {
   await wait(ms);
