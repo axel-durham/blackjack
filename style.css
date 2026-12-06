@@ -312,19 +312,18 @@ main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling
 
 .divider { width: 60%; height: 1px; background: #ffffff14; margin: 2px 0; }
 
-/* ---------- realistic casino playing cards ---------- */
+/* ---------- realistic paper-thin casino playing cards ---------- */
 .card {
   width: var(--card-w); height: calc(var(--card-w) * 1.4);
-  border-radius: calc(var(--card-w) * .11);
-  background: linear-gradient(155deg, #ffffff 0%, #f8f6ef 62%, #ece7da 100%);
-  color: #182421;
-  border: 1px solid #d4cfc0;
+  border-radius: calc(var(--card-w) * .055);
+  background: linear-gradient(168deg, #fdfcf9 0%, #f7f5ee 68%, #f0ede3 100%);
+  color: #181e1c;
+  border: 1px solid rgba(190, 184, 168, 0.85);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    0 1.5px 0 #c7c1b0,
-    0 4px 10px rgba(0, 0, 0, 0.42);
+    0 1px 1.5px rgba(0, 0, 0, 0.34),
+    0 2px 5px rgba(0, 0, 0, 0.18);
   position: relative; flex-shrink: 0;
-  font-family: 'DM Sans', system-ui, sans-serif; font-weight: 800;
+  font-family: 'DM Sans', system-ui, sans-serif; font-weight: 700;
   transform: rotate(var(--jitter, 0deg));
   transform-origin: center center;
   transition: transform .22s ease, opacity .22s ease;
@@ -332,74 +331,83 @@ main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling
 .card .corner {
   position: absolute;
   display: flex; flex-direction: column; align-items: center;
-  line-height: 0.95;
+  line-height: 0.92;
   z-index: 2;
 }
-.card .corner.tl { top: 5%; left: 7%; }
-.card .corner.br { bottom: 5%; right: 7%; transform: rotate(180deg); }
-.card .r { font-size: calc(var(--card-w) * .28); letter-spacing: -.06em; }
-.card .s-small { font-family: Georgia, serif; font-size: calc(var(--card-w) * .21); line-height: 1; margin-top: 1px; }
+.card .corner.tl { top: 4.2%; left: 5.2%; }
+.card .corner.br { bottom: 4.2%; right: 5.2%; transform: rotate(180deg); }
+.card .r {
+  font-size: calc(var(--card-w) * .235);
+  letter-spacing: -.04em;
+  display: inline-block;
+  transform: scaleX(0.84);
+}
+.card .r.ten {
+  letter-spacing: -.1em;
+  transform: scaleX(0.74);
+}
+.card .s-small { font-family: Georgia, serif; font-size: calc(var(--card-w) * .17); line-height: 1; margin-top: 1px; }
 .card .art-wrap {
-  position: absolute; inset: 3% 4%;
+  position: absolute; inset: 2% 3%;
   display: block; pointer-events: none; z-index: 1;
 }
 .card .card-art { width: 100%; height: 100%; display: block; }
 .card .s {
-  position: absolute; bottom: 5%; right: 8%;
-  font-family: Georgia, serif; font-size: calc(var(--card-w) * .48); line-height: 1;
-  opacity: 0.92;
+  display: none;
+  position: absolute; inset: 0;
+  place-items: center;
+  font-family: Georgia, serif; font-size: calc(var(--card-w) * .42); line-height: 1;
+  opacity: 0.22;
+  pointer-events: none;
 }
-.card.red { color: #b5282c; }
+.card.red { color: #b01c24; }
 
-/* Classic Bee-style crimson diamond casino card back */
+/* Classic fine-weave Bee crimson diamond casino card back */
 .card.back {
-  background: #f8f6ef;
-  border: 1px solid #cfc9b8;
-  padding: 3px;
+  background: #faf8f2;
+  border: 1px solid rgba(186, 180, 165, 0.85);
+  padding: 2px;
   display: flex;
 }
 .card.back .back-pattern {
   flex: 1;
-  border-radius: calc(var(--card-w) * .06);
-  background-color: #96202a;
+  border-radius: calc(var(--card-w) * .035);
+  background-color: #8c1721;
   background-image:
-    repeating-linear-gradient(45deg, rgba(255, 232, 224, 0.24) 0 1px, transparent 1px 6px),
-    repeating-linear-gradient(-45deg, rgba(255, 232, 224, 0.24) 0 1px, transparent 1px 6px),
-    radial-gradient(circle at 50% 50%, #b52b36 0%, #7d1822 100%);
-  box-shadow: inset 0 0 0 1px rgba(240, 206, 152, 0.45);
+    repeating-linear-gradient(45deg, rgba(255, 232, 224, 0.22) 0 0.75px, transparent 0.75px 4.2px),
+    repeating-linear-gradient(-45deg, rgba(255, 232, 224, 0.22) 0 0.75px, transparent 0.75px 4.2px),
+    radial-gradient(circle at 50% 45%, #a8222e 0%, #75131c 100%);
+  box-shadow: inset 0 0 0 1px rgba(242, 212, 166, 0.35);
 }
 
 /* Doubled-down card turned 90° sideways across the hand */
 .card.doubled {
   transform: translate(4px, -6px) rotate(calc(90deg + var(--jitter, 0deg))) !important;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    -1.5px 0 0 #c7c1b0,
-    -5px 6px 14px rgba(0, 0, 0, 0.48);
+    -1px 1px 2px rgba(0, 0, 0, 0.34),
+    -3px 4px 8px rgba(0, 0, 0, 0.22);
   z-index: 9 !important;
 }
 .cards.has-double { padding-right: 12px; }
 
 .card.big { --card-w: 118px; }
 
-/* Jumbo-index compact cards for multi-seat tables (dual corners + centered suit pip) */
+/* Multi-seat cards: full authentic pips/court art on desktop, crisp fallback on tiny mobile cards */
 .card.sm {
   --card-w: var(--seat-card-w, 40px);
-  box-shadow: 0 1px 0 #c7c1b0, 0 3px 7px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.32), 0 2px 4px rgba(0, 0, 0, 0.16);
 }
-.card.sm .corner.tl { top: 4%; left: 6%; }
-.card.sm .corner.br { bottom: 4%; right: 6%; }
-.card.sm .r { font-size: calc(var(--card-w) * .33); letter-spacing: -.06em; }
-.card.sm .s-small { font-size: calc(var(--card-w) * .22); margin-top: 0; }
-.card.sm .s {
-  inset: 0; bottom: auto; right: auto;
-  display: grid; place-items: center;
-  height: 100%; width: 100%;
-  font-size: calc(var(--card-w) * .42);
-  opacity: 0.24;
-  pointer-events: none;
+.card.sm .corner.tl { top: 3.8%; left: 5%; }
+.card.sm .corner.br { bottom: 3.8%; right: 5%; }
+.card.sm .r { font-size: calc(var(--card-w) * .27); }
+.card.sm .s-small { font-size: calc(var(--card-w) * .185); margin-top: 0.5px; }
+.card.sm.back { padding: 1.5px; }
+@media (max-width: 639px) {
+  .card.sm .art-wrap { display: none; }
+  .card.sm .s { display: grid; }
+  .card.sm .r { font-size: calc(var(--card-w) * .32); }
+  .card.sm .s-small { font-size: calc(var(--card-w) * .21); }
 }
-.card.sm.back { padding: 2px; }
 
 /* Deal flight from upper-right shoe, hole-card flip, and sweep to upper-left discard tray */
 .card.fresh { animation: deal-shoe .24s cubic-bezier(.16, .84, .32, 1) both; }

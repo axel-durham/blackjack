@@ -83,9 +83,9 @@ export function cardEl(card, {
   drawn.add(card);
   wasHidden.delete(card);
 
-  const isSmall = size === 'sm' || compactArt;
+  const isTen = r === '10';
   const corner = (cls) => h('span', { class: `corner ${cls}`, 'aria-hidden': 'true' },
-    h('span', { class: 'r' }, r),
+    h('span', { class: `r${isTen ? ' ten' : ''}` }, r),
     h('span', { class: 's-small' }, card.suit));
 
   return h('div', {
@@ -94,8 +94,8 @@ export function cardEl(card, {
     'aria-label': `${r}${card.suit}${doubled ? ' (doubled)' : ''}`,
   },
     corner('tl'),
-    !isSmall && h('span', { class: 'art-wrap', html: cardArtMarkup(card.rank, card.suit) }),
-    isSmall && h('span', { class: 's', 'aria-hidden': 'true' }, card.suit),
+    h('span', { class: 'art-wrap', html: cardArtMarkup(card.rank, card.suit) }),
+    size === 'sm' && h('span', { class: 's', 'aria-hidden': 'true' }, card.suit),
     corner('br'));
 }
 
