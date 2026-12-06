@@ -11,9 +11,10 @@ import { situationKey } from '../engine/scenarios.js';
 import { KIND_TO_TABLE } from './chartview.js';
 import { upValue } from '../engine/cards.js';
 import { actionBar, actionName } from './common.js';
-import { tableEl, shoeInfo, sleep, TABLE_SPEEDS, tablePace } from './tableview.js';
+import { tableEl, shoeInfo, sleep, TABLE_SPEEDS, tablePace, seatIndexForPos } from './tableview.js';
 
 export function render(root) {
+  root.classList.add('view-play');
   let alive = true;
   let session = null;
   const body = h('div', { class: 'view-body' });
@@ -36,6 +37,8 @@ export function render(root) {
       h('div', { class: 'panel' },
         h('div', { class: 'small muted' }, 'Other players'),
         seg([[0, 'Heads-up'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], o.players, (v) => { o.players = v; saveSettings(); draw(); }),
+        o.players > 0 && h('div', { class: 'small muted' }, 'Your seat on the table'),
+        o.players > 0 && seg([['first', '1st base'], ['middle', 'Middle'], ['third', '3rd base']], settings.seatPos ?? 'middle', (v) => { settings.seatPos = v; saveSettings(); draw(); }, 'Seat'),
         h('div', { class: 'small muted' }, 'Grade my plays against'),
         seg([[false, 'Basic strategy'], [true, 'Basic + deviations']], settings.deviations !== false, (v) => { settings.deviations = v; saveSettings(); draw(); }, 'Scoring'),
         h('div', { class: 'small muted' }, 'Dealing speed'),
@@ -46,6 +49,10 @@ export function render(root) {
           Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { settings.chips = e.target.checked; saveSettings(); } }), { checked: !!settings.chips })),
         h('label', { class: 'field' }, h('span', null, 'Surprise count checks', h('small', null, 'Asked for the running count before some rounds')),
           Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { o.checks = e.target.checked; saveSettings(); } }), { checked: !!o.checks })),
+        h('label', { class: 'field' }, h('span', null, 'Hide hand totals (realistic)', h('small', null, 'Read cards and cancel pairs by sight without printed sums')),
+          Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { settings.hideTotals = e.target.checked; saveSettings(); } }), { checked: !!settings.hideTotals })),
+        h('label', { class: 'field' }, h('span', null, 'Tray calibration ticks', h('small', null, 'Show frosted deck lines on the 3D discard tray')),
+          Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { settings.trayTicks = e.target.checked; saveSettings(); } }), { checked: !!settings.trayTicks })),
         h('label', { class: 'field' }, h('span', null, 'Show the count', h('small', null, 'Training wheels: display RC/TC on screen')),
           Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { o.showCount = e.target.checked; saveSettings(); } }), { checked: !!o.showCount })),
         h('button', { class: 'btn primary block', onclick: play }, 'Sit down')),
@@ -70,7 +77,8 @@ export function render(root) {
     const token = { cancelled: false };
     session = token;
     const seats = o.players + 1;
-    const hero = Math.floor(seats / 2);
+    const seatPos = seats === 1 ? 'middle' : (settings.seatPos ?? 'middle');
+    const hero = seatIndexForPos(seats, seatPos);
     const names = Array.from({ length: seats }, (_, i) => `P${i + 1}`);
     const table = new TableState(new Shoe(rules.decks, rules.penetration), rules, seats);
     const pace = tablePace(o.speed);
@@ -81,18 +89,20 @@ export function render(root) {
     let turn = null;
     let lastStack = [];
 
-    const top = h('div');
-    const felt = h('div');
-    const panel = h('div');
+    const top = h('div', { class: 'play-top' });
+    const felt = h('div', { class: 'felt-slot' });
+    const panel = h('div', { class: 'play-panel' });
     body.replaceChildren(top, felt, panel);
-    const draw = () => {
-      top.replaceChildren(shoeInfo(table, rules, { showCount: o.showCount, compact: true }),
+    const mainEl = document.getElementById('main');
+    if (mainEl) mainEl.scrollTop = 0;
+    const draw = (extra = {}) => {
+      top.replaceChildren(shoeInfo(table, rules, { showCount: o.showCount, compact: true, seatPos }),
         h('div', { class: 'statline', style: { marginTop: '8px' } },
           h('span', null, 'Net ', h('b', null, fmtSigned(s.net))),
           h('span', null, 'Plays ', h('b', null, pct(s.playOk, s.plays))),
           o.betting && h('span', null, 'Bets ', h('b', null, pct(s.betOk, s.bets))),
           h('span', null, 'Counts ', h('b', null, pct(s.countOk, s.counts)))));
-      felt.replaceChildren(tableEl(table, { hero, turn, names, showBets: true, allSeats: true, unit: chips ? ramp.unit : null }));
+      felt.replaceChildren(tableEl(table, { hero, turn, names, showBets: true, allSeats: true, unit: chips ? ramp.unit : null, seatPos, rules, ...extra }));
     };
     const mistake = (text) => {
       s.mistakes.push(text);
@@ -116,7 +126,7 @@ export function render(root) {
         if (o.checks && table.round > 0 && Math.random() < 0.3) {
           await waitFor((done) => {
             panel.replaceChildren();
-            barSlot.replaceChildren(h('div', { style: { padding: '10px 16px 12px', background: 'var(--bg)', borderTop: '1px solid var(--line)' } }, keypad({
+            barSlot.replaceChildren(h('div', { class: 'bar-popup' }, keypad({
               question: 'Count check: running count?',
               onSubmit: (v) => {
                 s.counts++;
@@ -144,8 +154,9 @@ export function render(root) {
               onBet: (d, stack) => { lastStack = stack; done(d / ramp.unit); } }));
             return;
           }
-          barSlot.replaceChildren(h('div', { class: 'actions', style: { gridTemplateColumns: `repeat(${Math.min(betChoices(ramp).length, 4)}, 1fr)` } },
-            betChoices(ramp).map((u) => h('button', { class: 'act unit-bet', onclick: () => done(u) }, u === 0 ? 'Sit out' : `${u}u`)),
+          const choices = betChoices(ramp);
+          barSlot.replaceChildren(h('div', { class: 'actions bet-row', style: { '--bet-cols': String(choices.length + 1), '--bet-cols-sm': String(Math.min(choices.length, 4)) } },
+            choices.map((u) => h('button', { class: 'act unit-bet', onclick: () => done(u) }, u === 0 ? 'Sit out' : `${u}u`)),
             h('button', { class: 'act H', onclick: () => done(null) }, 'Leave')));
         });
         if (bet === null) break;
@@ -194,7 +205,6 @@ export function render(root) {
           }
           if (ev.type === 'decision') {
             draw();
-            requestAnimationFrame(() => felt.querySelector('.seat.hero')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
             const hand = table.seats[hero].hands[ev.hand];
             const up = table.dealerUp;
             const action = await waitFor((done) => {
@@ -254,7 +264,15 @@ export function render(root) {
             h('button', { class: 'btn ghost', onclick: () => done('end') }, 'End session'),
             h('button', { class: 'btn primary', onclick: () => done('next') }, 'Next round')));
           bindKeys(barSlot.firstChild, (k) => { if (k === 'enter' || k === ' ') { done('next'); return true; } return false; });
-        }).then((v) => { if (v === 'end') token.cancelled = true; });
+        }).then(async (v) => {
+          if (v === 'end') token.cancelled = true;
+          else {
+            barSlot.replaceChildren();
+            panel.replaceChildren();
+            draw({ sweeping: true });
+            await sleep(300, root);
+          }
+        });
       }
       summary(s);
     })();

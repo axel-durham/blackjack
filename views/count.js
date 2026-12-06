@@ -8,6 +8,7 @@ import { tableEl, shoeInfo, sleep, TABLE_SPEEDS, tablePace } from './tableview.j
 let mode = 'table';
 
 export function render(root) {
+  root.classList.add('view-play');
   let alive = true;
   const body = h('div', { class: 'view-body' });
   const segEl = h('div');
@@ -121,12 +122,16 @@ export function render(root) {
       h('p', { class: 'small' }, 'A real shoe is dealt to the whole table with natural pauses after the initial deal (for pair cancellation), between seats, and before clearing the felt.'),
       h('div', { class: 'small muted' }, 'Players at the table'),
       seg([[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], opts.players, (v) => { opts.players = v; saveSettings(); drawOpts(); }, 'Players'),
+      h('div', { class: 'small muted' }, 'Viewing angle (your seat)'),
+      seg([['first', '1st base'], ['middle', 'Middle'], ['third', '3rd base']], settings.seatPos ?? 'middle', (v) => { settings.seatPos = v; saveSettings(); drawOpts(); }, 'Seat angle'),
       h('div', { class: 'small muted' }, 'Dealing speed'),
       seg(TABLE_SPEEDS, opts.tableSpeed, (v) => { opts.tableSpeed = v; saveSettings(); drawOpts(); }, 'Speed'),
       h('div', { class: 'small muted' }, 'Ask for the count'),
       seg([['round', 'Every round'], ['random', 'Randomly'], ['shoe', 'End of shoe']], opts.ask, (v) => { opts.ask = v; saveSettings(); drawOpts(); }, 'Ask'),
       h('label', { class: 'field' }, h('span', null, 'Also ask for true count'),
         Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { opts.askTc = e.target.checked; saveSettings(); } }), { checked: !!opts.askTc })),
+      h('label', { class: 'field' }, h('span', null, 'Hide hand totals (realistic)', h('small', null, 'Read cards & cancel pairs purely by sight')),
+        Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { settings.hideTotals = e.target.checked; saveSettings(); } }), { checked: !!settings.hideTotals })),
       h('button', { class: 'btn primary block', onclick: begin }, 'Deal'));
     drawOpts();
     el.replaceChildren(optSlot);
@@ -139,7 +144,7 @@ export function render(root) {
       const table = new TableState(shoe, rules, opts.players);
       const pace = tablePace(opts.tableSpeed);
       const info = h('div');
-      const felt = h('div');
+      const felt = h('div', { class: 'felt-slot' });
       const prompt = h('div', { class: 'bar-slot prompt-sheet' });
       let checks = 0;
       let good = 0;
@@ -150,9 +155,11 @@ export function render(root) {
       drawScore();
       const stopBtn = h('button', { class: 'btn ghost block', onclick: () => { token.cancelled = true; tableMode(el); } }, 'End session');
       el.replaceChildren(score, info, felt, stopBtn, prompt);
-      const draw = (turn) => {
-        info.replaceChildren(shoeInfo(table, rules));
-        felt.replaceChildren(tableEl(table, { turn, totals: true }));
+      const mainEl = document.getElementById('main');
+      if (mainEl) mainEl.scrollTop = 0;
+      const draw = (turn, extra = {}) => {
+        info.replaceChildren(shoeInfo(table, rules, { seatPos: settings.seatPos }));
+        felt.replaceChildren(tableEl(table, { turn, totals: !settings.hideTotals, seatPos: settings.seatPos, rules, ...extra }));
       };
 
       const ask = (question, answer, accept = [answer]) => new Promise((resolve) => {
@@ -215,6 +222,12 @@ export function render(root) {
           draw(null);
           await sleep(pace.settle, root);
           if (token.cancelled || !alive) return;
+          // Visually sweep cards from the felt into the upper-left 3D discard tray.
+          draw(null, { sweeping: true });
+          await sleep(320, root);
+          if (token.cancelled || !alive) return;
+          table.reset();
+          draw(null);
           sinceAsk++;
           const due = opts.ask === 'round' || (opts.ask === 'random' && sinceAsk >= askAfter) ||
             (opts.ask === 'shoe' && table.shoe.pastCut);

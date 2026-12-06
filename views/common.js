@@ -1,18 +1,48 @@
-import { h, cardsEl } from '../ui.js';
+import { h, cardsEl, trayEl } from '../ui.js';
 import { handInfo, describeHand, upLabel } from '../engine/hand.js';
 import { upValue } from '../engine/cards.js';
 import { ACTIONS } from '../engine/strategy.js';
+import { settings } from '../store.js';
 import { chartTable, rowLabel } from './chartview.js';
 import { charts } from '../engine/tables.js';
+import { feltArcSvg, trayYawForSeat } from './tableview.js';
+import { chipStackEl } from './sprites.js';
 
-export function singleFelt(up, cards, { hole = true } = {}) {
-  return h('div', { class: 'felt' },
-    h('div', { class: 'spot-label' }, 'Dealer'),
-    cardsEl(hole ? [up, null] : [up], { hideIndex: hole ? 1 : -1 }),
-    h('div', { class: 'divider' }),
-    cardsEl(cards),
-    h('div', { class: 'hand-total' }, describeHand(cards)),
-    h('div', { class: 'spot-label' }, 'You'));
+export function singleFelt(up, cards, { hole = true, tray = null } = {}) {
+  const hideTotals = !!settings.hideTotals;
+  const rules = settings.rules;
+  const seatPos = settings.seatPos ?? 'middle';
+  const totalDecks = tray?.totalDecks ?? rules.decks;
+  const decksPlayed = tray ? tray.decksPlayed : Math.min(totalDecks * 0.4, 2.2);
+
+  return h('div', { class: `casino-stage single-stage pov-${seatPos}` },
+    h('div', { class: `felt casino-table single-felt pov-${seatPos}` },
+      h('div', { class: 'dealer-rail', 'aria-hidden': 'true' },
+        h('div', { class: 'chip-rack' },
+          h('span', { class: 'rack-col r1' }),
+          h('span', { class: 'rack-col r5' }),
+          h('span', { class: 'rack-col r25' }),
+          h('span', { class: 'rack-col r100' }),
+          h('span', { class: 'rack-col r500' }))),
+      h('div', { class: 'table-top-zone single-top' },
+        h('div', { class: `felt-tray${tray ? '' : ' ambient'}` }, trayEl(decksPlayed, totalDecks, {
+          caption: false,
+          onFelt: true,
+          interactive: !!tray,
+          ticks: tray ? (tray.ticks ?? settings.trayTicks) : false,
+          yaw: tray?.yaw ?? trayYawForSeat(seatPos),
+        })),
+        h('div', { class: 'dealer-spot' },
+          h('div', { class: 'spot-label' }, 'Dealer'),
+          cardsEl(hole ? [up, null] : [up], { dealer: true, tuckHole: hole, hideIndex: hole ? 1 : -1 })),
+        h('div', { class: 'felt-spacer', 'aria-hidden': 'true' })),
+      feltArcSvg(rules),
+      h('div', { class: 'single-hero-spot' },
+        cardsEl(cards, { cascade: true }),
+        !hideTotals && h('div', { class: 'hand-total' }, describeHand(cards)),
+        chipStackEl(1, { unit: settings.ramp?.unit ?? 10 }),
+        h('div', { class: 'spot-label' }, 'You')),
+      h('div', { class: 'leather-rail', 'aria-hidden': 'true' })));
 }
 
 const ORDER = ['H', 'S', 'D', 'P', 'R'];

@@ -3,6 +3,7 @@ import { settings, saveSettings, stats, saveStats, pct } from '../store.js';
 import { randInt } from '../engine/cards.js';
 import { trueCount, plausibleTrueCounts, signed } from '../engine/count.js';
 import { betUnits, betChoices, rampRows } from '../engine/betting.js';
+import { trayYawForSeat } from './tableview.js';
 
 let show = 'tray';
 
@@ -31,10 +32,28 @@ export function render(root) {
     const tc = trueCount(rc, decks);
     const accept = show === 'tray' ? plausibleTrueCounts(rc, decks) : [tc];
 
-    const countBox = h('div', { class: 'count-strip', style: { alignItems: 'center' } },
-      h('div', { class: 'metric' }, h('span', { class: 'k' }, 'Running count'), h('span', { class: 'v' }, signed(rc))),
+    // Subtle angle jitter around the user's preferred seat so you estimate 3D volume, not pixel height.
+    const trayYaw = trayYawForSeat(settings.seatPos) + (Math.random() - 0.5) * 0.18;
+    const decksPlayed = rules.decks - decks;
+    const traySlot = h('div', { class: 'tray-drill-slot' });
+    const drawTray = (revealTicks = false) => {
+      traySlot.replaceChildren(trayEl(decksPlayed, rules.decks, {
+        interactive: true,
+        ticks: settings.trayTicks || revealTicks,
+        yaw: trayYaw,
+        width: 122,
+        height: 132,
+      }));
+    };
+    if (show === 'tray') drawTray(false);
+
+    const countBox = h('div', { class: 'count-strip tray-drill-strip', style: { alignItems: 'center' } },
+      h('div', { class: 'metric' },
+        h('span', { class: 'k' }, 'Running count'),
+        h('span', { class: 'v' }, signed(rc)),
+        show === 'tray' && h('span', { class: 'tray-hint' }, 'Drag tray to shift angle')),
       show === 'tray'
-        ? trayEl(rules.decks - decks, rules.decks)
+        ? traySlot
         : h('div', { class: 'metric' }, h('span', { class: 'k' }, 'Decks left'), h('span', { class: 'v' }, String(decks))));
     const fb = h('div');
     const step2 = h('div');
@@ -47,6 +66,8 @@ export function render(root) {
         saveStats();
         drawStats();
         if (!ok) buzz(80);
+        // After answering, reveal calibration ticks on the 3D tray so you can visually verify your estimate.
+        if (show === 'tray') drawTray(true);
         stage.lastChild.remove();
         fb.replaceChildren(h('div', { class: `feedback ${ok ? 'good' : 'bad'}` },
           h('div', { class: 'fb-head' }, h('span', null, ok ? '✓' : '✗'), `TC ${signed(tc)}`),

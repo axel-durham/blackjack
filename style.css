@@ -67,6 +67,7 @@ p { margin: 0; line-height: 1.5; }
 main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 #view { min-height: 100%; display: flex; flex-direction: column; }
 .view { max-width: 720px; width: 100%; margin: 0 auto; flex: 1; display: flex; flex-direction: column; }
+.view.view-play { max-width: 720px; }
 .view.view-wide { max-width: 1360px; }
 .view-body { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 12px; flex: 1; }
 
@@ -104,66 +105,384 @@ main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling
 .muted { color: var(--muted); }
 .small { font-size: .82rem; }
 
-/* ---------- felt ---------- */
+/* ---------- felt & 3D casino table ---------- */
+.casino-stage {
+  perspective: 960px;
+  perspective-origin: 50% 22%;
+  width: 100%;
+}
 .felt {
-  background: radial-gradient(ellipse at 50% 0%, #26533f 0%, var(--felt) 70%);
+  background:
+    radial-gradient(ellipse 85% 65% at 50% 14%, rgba(62, 138, 102, 0.42) 0%, transparent 68%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.014) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.025) 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at 50% 0%, #235841 0%, #174031 58%, #102d22 100%);
   border: 1px solid var(--felt-edge);
   border-radius: 20px;
   padding: 14px 12px 16px;
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   position: relative;
 }
-.spot-label { font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; color: #b8d2c3; }
-.hand-total { font-family: 'DM Sans', system-ui, sans-serif; font-weight: 700; font-size: .95rem; color: #e7f1ea; }
-.cards { display: flex; justify-content: center; gap: 8px; min-height: calc(var(--card-w) * 1.4); }
+.casino-table {
+  border: 0;
+  border-radius: 16px 16px 96px 96px / 16px 16px 42px 42px;
+  padding: 16px 10px 26px;
+  gap: 4px;
+  overflow: hidden;
+  transform: rotateX(6deg);
+  transform-origin: 50% 84%;
+  box-shadow:
+    inset 0 0 36px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 28px rgba(0, 0, 0, 0.5),
+    0 3px 0 #1c120d;
+  transition: transform .3s ease;
+}
+.casino-table.pov-first { transform: rotateX(6deg) rotateY(-1.8deg); }
+.casino-table.pov-third { transform: rotateX(6deg) rotateY(1.8deg); }
+.casino-table.single-felt {
+  padding: 12px 12px 18px;
+  gap: 0;
+  border-radius: 16px 16px 76px 76px / 16px 16px 32px 32px;
+}
+.casino-table.single-felt .felt-arc-markings {
+  margin: -22px auto -26px;
+}
+.casino-table.single-felt .single-hero-spot {
+  gap: 4px;
+  padding: 2px 0 2px;
+}
+
+.dealer-rail {
+  position: absolute; top: 0; left: 0; right: 0; height: 11px;
+  background: linear-gradient(180deg, #3c261a 0%, #22140d 72%, #130b07 100%);
+  border-bottom: 1.5px solid rgba(233, 196, 126, 0.35);
+  display: flex; justify-content: center; align-items: flex-end;
+  pointer-events: none;
+}
+.chip-rack {
+  width: 96px; height: 8px;
+  background: #0d1412;
+  border: 1px solid rgba(233, 196, 126, 0.32);
+  border-top: 0;
+  border-radius: 0 0 6px 6px;
+  display: flex; gap: 3px; padding: 1px 5px 2px;
+}
+.rack-col { flex: 1; border-radius: 1px; opacity: 0.82; }
+.rack-col.r1 { background: repeating-linear-gradient(90deg, #eae9e2 0 2px, #a8b6c7 2px 3px); }
+.rack-col.r5 { background: repeating-linear-gradient(90deg, #c7342b 0 2px, #851d17 2px 3px); }
+.rack-col.r25 { background: repeating-linear-gradient(90deg, #1f8a4c 0 2px, #12542e 2px 3px); }
+.rack-col.r100 { background: repeating-linear-gradient(90deg, #2b2d2c 0 2px, #686b69 2px 3px); }
+.rack-col.r500 { background: repeating-linear-gradient(90deg, #7444ad 0 2px, #47256f 2px 3px); }
+
+.leather-rail {
+  position: absolute; left: -6px; right: -6px; bottom: -2px; height: 16px;
+  border-radius: 0 0 96px 96px / 0 0 42px 42px;
+  background: linear-gradient(180deg, #2d201a 0%, #1c1310 52%, #110b09 100%);
+  border-top: 2px solid rgba(233, 196, 126, 0.28);
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+.view.view-play .view-body { position: relative; }
+.play-head { display: flex; flex-direction: column; gap: 10px; }
+.felt-slot { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.fb-slot:empty, .play-panel:empty { display: none; }
+.view.view-play .play-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  z-index: 7;
+  pointer-events: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(12, 24, 22, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  white-space: nowrap;
+}
+.view.view-play .fb-slot {
+  position: absolute;
+  left: 16px; right: 16px; bottom: 10px;
+  z-index: 6;
+  pointer-events: none;
+  display: flex; flex-direction: column; align-items: center;
+  max-height: calc(100% - 20px);
+}
+.view.view-play .fb-slot > * {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 720px;
+  max-height: 100%;
+  overflow-y: auto;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.view.view-play .fb-slot .feedback.good { background: rgba(18, 36, 31, 0.95); }
+.view.view-play .fb-slot .feedback.bad { background: rgba(42, 24, 28, 0.96); }
+
+.table-top-zone,
+.table-top-zone.single-top {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(68px, 92px) 1fr minmax(68px, 92px);
+  align-items: start;
+  gap: 4px;
+  padding-top: 4px;
+  position: relative;
+  z-index: 2;
+}
+.felt-tray { display: flex; justify-content: flex-start; align-items: flex-start; margin: -4px 0 0 -2px; }
+.felt-tray.ambient { opacity: 0.9; }
+.felt-tray .tray3d-canvas { width: clamp(74px, 11.5vw, 184px); height: auto; aspect-ratio: 216 / 236; }
+.felt-spacer { width: 100%; }
+
+.felt-arc-markings {
+  width: 100%;
+  max-width: 540px;
+  margin: -18px auto -20px;
+  pointer-events: none;
+  user-select: none;
+  opacity: 0.9;
+}
+.felt-arc-markings svg { width: 100%; height: auto; display: block; overflow: visible; }
+.felt-txt { font-family: Manrope, Georgia, serif; fill: rgba(233, 196, 126, 0.42); font-weight: 800; letter-spacing: .16em; }
+.felt-txt-main { font-size: 15px; fill: rgba(233, 196, 126, 0.48); }
+.felt-txt-sub { font-size: 11px; letter-spacing: .14em; }
+.felt-txt-ins { font-size: 9.5px; letter-spacing: .18em; fill: rgba(233, 196, 126, 0.34); }
+
+.single-hero-spot {
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+  padding: 6px 0 4px;
+  position: relative;
+  z-index: 2;
+}
+
+.spot-label { font-size: .64rem; letter-spacing: .16em; text-transform: uppercase; color: rgba(215, 236, 224, 0.68); }
+.hand-total { font-family: 'DM Sans', system-ui, sans-serif; font-weight: 700; font-size: .92rem; color: #eef7f1; text-shadow: 0 1px 2px #0008; }
+
+.cards {
+  display: flex; justify-content: center; align-items: flex-end; gap: 8px;
+  min-height: calc(var(--card-w) * 1.4);
+  position: relative;
+}
 .cards.overlap { gap: 0; }
-.cards.overlap .card + .card { margin-left: calc(var(--card-w) * -0.55); }
+.cards.overlap .card + .card { margin-left: calc(var(--card-w) * -0.54); }
+
+/* Real casino diagonal upward-right card shingling (keeps top-left indices readable) */
+.cards.cascade {
+  gap: 0;
+  padding-top: 12px;
+  align-items: flex-end;
+}
+.cards.cascade .card {
+  transform: translateY(calc(var(--idx, 0) * -6px)) rotate(var(--jitter, 0deg));
+  z-index: calc(var(--idx, 0) + 1);
+}
+.cards.cascade .card + .card {
+  margin-left: calc(var(--card-w) * -0.56);
+}
+.cards.cascade .card.sm {
+  transform: translateY(calc(var(--idx, 0) * -4px)) rotate(var(--jitter, 0deg));
+}
+.cards.cascade .card.sm + .card.sm {
+  margin-left: calc(var(--card-w) * -0.56);
+}
+.cards.cascade:has(.card.sm:nth-child(4)) .card.sm + .card.sm {
+  margin-left: calc(var(--card-w) * -0.66);
+}
+.cards.cascade:has(.card.sm:nth-child(5)) .card.sm + .card.sm {
+  margin-left: calc(var(--card-w) * -0.72);
+}
+
+/* Dealer cards: natural left-to-right stacking; upcard sits over hole card only while tucked */
+.cards.dealer-cards { gap: 6px; }
+.cards.dealer-cards .card { z-index: calc(var(--idx, 0) + 1); }
+.cards.dealer-cards.overlap .card + .card { margin-left: calc(var(--card-w) * -0.34); }
+.cards.dealer-cards:has(.card.tucked) .card:first-child { z-index: 3; }
+.cards.dealer-cards .card.tucked {
+  margin-left: calc(var(--card-w) * -0.44);
+  transform: translateY(4px) rotate(4.5deg);
+  z-index: 1;
+}
+
 .divider { width: 60%; height: 1px; background: #ffffff14; margin: 2px 0; }
 
+/* ---------- realistic casino playing cards ---------- */
 .card {
   width: var(--card-w); height: calc(var(--card-w) * 1.4);
-  border-radius: calc(var(--card-w) * .12);
-  background: #fbfbf6; color: #1b2a26;
-  border: 1px solid #d9dfd2;
-  box-shadow: 0 2px 0 #0003, 0 4px 10px #0002;
+  border-radius: calc(var(--card-w) * .11);
+  background: linear-gradient(155deg, #ffffff 0%, #f8f6ef 62%, #ece7da 100%);
+  color: #182421;
+  border: 1px solid #d4cfc0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 1.5px 0 #c7c1b0,
+    0 4px 10px rgba(0, 0, 0, 0.42);
   position: relative; flex-shrink: 0;
-  font-family: 'DM Sans', system-ui, sans-serif; font-weight: 700;
+  font-family: 'DM Sans', system-ui, sans-serif; font-weight: 800;
+  transform: rotate(var(--jitter, 0deg));
+  transform-origin: center center;
+  transition: transform .22s ease, opacity .22s ease;
 }
-.card.fresh { animation: deal .18s ease-out; }
-.card .r { position: absolute; top: 5%; left: 9%; font-size: calc(var(--card-w) * .34); line-height: 1; letter-spacing: -.04em; }
-.card .s { position: absolute; bottom: 6%; right: 9%; font-family: Georgia, serif; font-size: calc(var(--card-w) * .46); line-height: 1; }
-.card .s-small { position: absolute; top: calc(5% + var(--card-w) * .36); left: 10%; font-family: Georgia, serif; font-size: calc(var(--card-w) * .24); line-height: 1; }
-.card.red { color: var(--red-suit); }
-.card.back {
-  background: repeating-linear-gradient(45deg, #8f2d35 0 5px, #a8363f 5px 10px);
-  border: 3px solid #fbfbf6;
+.card .corner {
+  position: absolute;
+  display: flex; flex-direction: column; align-items: center;
+  line-height: 0.95;
+  z-index: 2;
 }
-.card.big { --card-w: 120px; }
-.card.sm { --card-w: 38px; box-shadow: 0 1px 0 #0003; }
-.card.sm .r { font-size: 14px; top: 3px; left: 4px; }
-.card.sm .s-small { display: none; }
-.card.sm .s { font-size: 17px; bottom: 3px; right: 4px; }
-@keyframes deal { from { opacity: 0; transform: translateY(-8px) scale(.96); } to { opacity: 1; transform: none; } }
+.card .corner.tl { top: 5%; left: 7%; }
+.card .corner.br { bottom: 5%; right: 7%; transform: rotate(180deg); }
+.card .r { font-size: calc(var(--card-w) * .28); letter-spacing: -.06em; }
+.card .s-small { font-family: Georgia, serif; font-size: calc(var(--card-w) * .21); line-height: 1; margin-top: 1px; }
+.card .art-wrap {
+  position: absolute; inset: 3% 4%;
+  display: block; pointer-events: none; z-index: 1;
+}
+.card .card-art { width: 100%; height: 100%; display: block; }
+.card .s {
+  position: absolute; bottom: 5%; right: 8%;
+  font-family: Georgia, serif; font-size: calc(var(--card-w) * .48); line-height: 1;
+  opacity: 0.92;
+}
+.card.red { color: #b5282c; }
 
-/* ---------- count / info strip ---------- */
+/* Classic Bee-style crimson diamond casino card back */
+.card.back {
+  background: #f8f6ef;
+  border: 1px solid #cfc9b8;
+  padding: 3px;
+  display: flex;
+}
+.card.back .back-pattern {
+  flex: 1;
+  border-radius: calc(var(--card-w) * .06);
+  background-color: #96202a;
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 232, 224, 0.24) 0 1px, transparent 1px 6px),
+    repeating-linear-gradient(-45deg, rgba(255, 232, 224, 0.24) 0 1px, transparent 1px 6px),
+    radial-gradient(circle at 50% 50%, #b52b36 0%, #7d1822 100%);
+  box-shadow: inset 0 0 0 1px rgba(240, 206, 152, 0.45);
+}
+
+/* Doubled-down card turned 90° sideways across the hand */
+.card.doubled {
+  transform: translate(4px, -6px) rotate(calc(90deg + var(--jitter, 0deg))) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    -1.5px 0 0 #c7c1b0,
+    -5px 6px 14px rgba(0, 0, 0, 0.48);
+  z-index: 9 !important;
+}
+.cards.has-double { padding-right: 12px; }
+
+.card.big { --card-w: 118px; }
+
+/* Jumbo-index compact cards for multi-seat tables (dual corners + centered suit pip) */
+.card.sm {
+  --card-w: var(--seat-card-w, 40px);
+  box-shadow: 0 1px 0 #c7c1b0, 0 3px 7px rgba(0, 0, 0, 0.4);
+}
+.card.sm .corner.tl { top: 4%; left: 6%; }
+.card.sm .corner.br { bottom: 4%; right: 6%; }
+.card.sm .r { font-size: calc(var(--card-w) * .33); letter-spacing: -.06em; }
+.card.sm .s-small { font-size: calc(var(--card-w) * .22); margin-top: 0; }
+.card.sm .s {
+  inset: 0; bottom: auto; right: auto;
+  display: grid; place-items: center;
+  height: 100%; width: 100%;
+  font-size: calc(var(--card-w) * .42);
+  opacity: 0.24;
+  pointer-events: none;
+}
+.card.sm.back { padding: 2px; }
+
+/* Deal flight from upper-right shoe, hole-card flip, and sweep to upper-left discard tray */
+.card.fresh { animation: deal-shoe .24s cubic-bezier(.16, .84, .32, 1) both; }
+.card.flipped { animation: flip-hole .28s ease-out both; }
+.casino-table.sweeping .seat .card,
+.casino-table.sweeping .dealer-spot .card {
+  animation: sweep-tray .28s cubic-bezier(.55, .05, .85, .3) forwards;
+}
+
+@keyframes deal-shoe {
+  from {
+    opacity: 0;
+    transform: translate(var(--from-x, 85px), var(--from-y, -55px)) scale(.74) rotate(-14deg);
+  }
+  to { opacity: 1; }
+}
+@keyframes flip-hole {
+  0% { transform: scaleX(0.08) translateY(-4px); filter: brightness(0.85); }
+  100% { transform: scaleX(1) rotate(var(--jitter, 0deg)); filter: none; }
+}
+@keyframes sweep-tray {
+  to {
+    opacity: 0;
+    transform: translate(var(--sweep-x, -150px), var(--sweep-y, -110px)) scale(.52) rotate(-20deg);
+  }
+}
+
+/* ---------- count / info strip & 3D discard tray ---------- */
 .count-strip {
   display: flex; align-items: stretch; gap: 10px;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 10px 12px;
 }
-.count-strip .metric { flex: 1; }
-.metric .k { display: block; font-size: .68rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
-.metric .v { font-family: Manrope, sans-serif; font-weight: 800; font-size: 1.45rem; font-variant-numeric: tabular-nums; }
+.count-strip.table-hud.compact { padding: 7px 12px; }
+.count-strip.table-hud .metric .v { font-size: 1.15rem; }
+.count-strip.table-hud .metric .v.hud-seat { font-size: 1rem; color: var(--gold); }
+.count-strip .metric { flex: 1; min-width: 0; }
+.metric .k { display: block; font-size: .66rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+.metric .v { font-family: Manrope, sans-serif; font-weight: 800; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
 
-.tray { display: flex; align-items: flex-end; gap: 8px; }
-.tray-box { width: 40px; height: 88px; border: 2px solid #c6d4c9; border-top: 0; border-radius: 0 0 6px 6px; position: relative; background: #0f1d1a; }
-.tray-fill { position: absolute; left: 2px; right: 2px; bottom: 2px; background: repeating-linear-gradient(0deg, #e8e2cf 0 2px, #b9b29b 2px 3px); border-radius: 0 0 3px 3px; }
-.tray-tick { position: absolute; left: -5px; right: -5px; height: 1px; background: #ffffff30; }
-.tray-cap { font-size: .7rem; color: var(--muted); line-height: 1.3; }
+.tray-drill-strip { padding: 8px 14px; }
+.tray-drill-slot { display: flex; align-items: center; }
+.tray-hint { display: block; font-size: .68rem; color: var(--muted); margin-top: 6px; opacity: 0.8; }
+
+.tray, .tray3d { display: flex; align-items: center; gap: 8px; }
+.tray3d.on-felt { gap: 0; }
+.tray3d-canvas { display: block; }
+.tray3d-canvas.interactive { cursor: grab; touch-action: none; }
+.tray3d-canvas.interactive:active { cursor: grabbing; }
+.tray-cap { font-size: .7rem; color: var(--muted); line-height: 1.35; }
+.tray-cap span { color: var(--text); font-weight: 600; }
 
 /* ---------- actions ---------- */
-.bar-slot { position: sticky; bottom: 0; z-index: 2; }
-.prompt-sheet:not(:empty) { background: var(--bg); padding: 10px 0 12px; margin: 0 -16px; padding-inline: 16px; border-top: 1px solid var(--line); box-shadow: 0 -12px 24px #0006; }
+.bar-slot { position: sticky; bottom: 0; z-index: 12; }
+/* Lock bottom dock height whenever a table felt is active so appearing/disappearing
+   buttons, chip pickers, or count-check keypads NEVER resize or jump the table. */
+.view.view-play:has(.felt-slot) .bar-slot {
+  height: 78px;
+  flex-shrink: 0;
+  overflow: visible;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.view.view-play:has(.felt-slot) .bar-slot > * { width: 100%; }
+.bar-popup {
+  padding: 12px 14px;
+  background: rgba(16, 30, 28, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  max-width: 420px;
+  margin-inline: auto;
+}
+.prompt-sheet:not(:empty) {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 14;
+  background: rgba(16, 30, 28, 0.96); padding: 12px 16px 14px;
+  border-top: 1px solid var(--line); border-radius: 16px 16px 0 0;
+  box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.65);
+  max-width: 440px; margin-inline: auto;
+}
 .actions {
   padding: 10px 16px 12px;
   background: linear-gradient(to top, var(--bg) 75%, transparent);
@@ -171,11 +490,18 @@ main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling
 }
 .actions.two { grid-template-columns: 1fr 1fr; }
 .actions.one { grid-template-columns: 1fr; }
+.actions.bet-row { grid-template-columns: repeat(var(--bet-cols-sm, 4), 1fr); }
+.actions.one .btn, .actions.two .btn { min-height: 58px; white-space: nowrap; }
 .act {
   min-height: 58px; border-radius: 12px; font-weight: 800; font-size: .86rem; color: var(--ink);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   box-shadow: 0 2px 0 #0004;
+  transition: transform .1s ease, filter .1s ease;
 }
+@media (hover: hover) {
+  .act:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+}
+.act:active:not(:disabled) { transform: translateY(1px); filter: brightness(.95); }
 .act .kbd { font-size: .62rem; opacity: .55; font-weight: 700; }
 @media (hover: none) { .act .kbd { display: none; } }
 .act.H { background: var(--c-hit); }
@@ -259,22 +585,166 @@ table.chart.fill td .fix { color: #c0302a; font-weight: 800; line-height: 1.1; }
 .kp-display .val { font-family: Manrope, sans-serif; font-weight: 800; font-size: 1.8rem; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: center; }
 .kp-display .val.empty { color: #ffffff30; }
 
-/* ---------- multi-seat table ---------- */
-.dealer-spot { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+/* ---------- multi-seat curved casino table ---------- */
+.dealer-spot { display: flex; flex-direction: column; align-items: center; gap: 5px; padding-top: 2px; }
 .seats { display: grid; grid-template-columns: repeat(var(--cols, 3), 1fr); gap: 10px 6px; width: 100%; }
-.seat { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; border-radius: 12px; min-width: 0; }
-.seat.hero { scroll-margin-bottom: 96px; background: #ffffff0d; box-shadow: inset 0 0 0 1px #e9c47e55; }
-.seat.active { box-shadow: inset 0 0 0 2px var(--gold); }
-.seat .who { font-size: .64rem; letter-spacing: .1em; text-transform: uppercase; color: #b8d2c3; }
-.seat .hands { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
-.seat .hand { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-.seat .hand.current .cards { filter: drop-shadow(0 0 5px #e9c47eaa); }
-.seat .tot { font-size: .72rem; font-weight: 700; color: #dfeae3; font-variant-numeric: tabular-nums; }
-.seat .res { font-size: .66rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; }
-.res.win, .res.blackjack { background: #2f7a50; color: #eafff1; }
-.res.lose { background: #7a2f37; color: #ffecee; }
-.res.push, .res.surrender { background: #ffffff22; }
-.seat .cards { min-height: calc(38px * 1.4); }
+
+.seats-arc {
+  display: grid;
+  grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr));
+  align-items: start;
+  gap: 2px;
+  width: 100%;
+  padding: 6px 4px 40px;
+  position: relative;
+  z-index: 2;
+}
+.casino-table[data-seats="1"] .seats-arc { padding-bottom: 12px; }
+.casino-table[data-seats="2"] .seats-arc { padding-bottom: 22px; gap: 12px; }
+.casino-table[data-seats="3"] .seats-arc { padding-bottom: 34px; --seat-card-w: 44px; }
+.casino-table[data-seats="4"] .seats-arc { padding-bottom: 38px; --seat-card-w: 40px; }
+.casino-table[data-seats="5"] .seats-arc { padding-bottom: 44px; --seat-card-w: 35px; }
+.casino-table[data-seats="6"] .seats-arc { padding-bottom: 46px; --seat-card-w: 31px; }
+.casino-table[data-seats="7"] .seats-arc { padding-bottom: 48px; --seat-card-w: 28px; }
+
+.seat {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 6px 2px; border-radius: 14px; min-width: 0;
+}
+.seat-arc {
+  transform: translateY(var(--arc-drop, 0px)) rotate(var(--arc-rot, 0deg));
+  transform-origin: center bottom;
+  transition: transform .25s ease, box-shadow .2s ease;
+}
+.seat.hero {
+  background: radial-gradient(ellipse closest-side at 50% 52%, rgba(233, 196, 126, 0.11) 0%, rgba(233, 196, 126, 0.03) 58%, transparent 100%);
+}
+.seat.hero .bet-circle {
+  border-color: rgba(233, 196, 126, 0.8);
+  box-shadow: 0 0 10px rgba(233, 196, 126, 0.22), inset 0 0 0 2px rgba(233, 196, 126, 0.2);
+}
+.seat.active {
+  background: radial-gradient(ellipse closest-side at 50% 52%, rgba(233, 196, 126, 0.17) 0%, rgba(233, 196, 126, 0.05) 58%, transparent 100%);
+}
+.seat.active .bet-circle {
+  border-color: var(--gold);
+  box-shadow: 0 0 16px rgba(233, 196, 126, 0.48), inset 0 0 0 2px rgba(233, 196, 126, 0.32);
+}
+.seat.active .cards { filter: drop-shadow(0 0 8px rgba(233, 196, 126, 0.32)); }
+.seat .who {
+  font-size: .6rem; letter-spacing: .12em; text-transform: uppercase;
+  color: rgba(202, 228, 214, 0.72);
+  white-space: nowrap;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  line-height: 1.25;
+  transition: background .15s ease, color .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.seat.hero .who {
+  color: var(--gold);
+  font-weight: 700;
+  border-color: rgba(233, 196, 126, 0.42);
+  background: rgba(233, 196, 126, 0.09);
+}
+.seat.active .who {
+  color: var(--ink);
+  font-weight: 800;
+  background: var(--gold);
+  border-color: var(--gold);
+  box-shadow: 0 0 14px rgba(233, 196, 126, 0.55), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.seat .hands { display: flex; gap: 5px; flex-wrap: nowrap; justify-content: center; align-items: flex-end; }
+.seat .hand { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.seat .hand.current .cards { filter: drop-shadow(0 0 6px rgba(233, 196, 126, 0.85)); }
+.dealer-spot .hand-total { height: 1.35em; line-height: 1.35em; }
+.seat .tot {
+  font-size: .7rem; font-weight: 700; color: #eef7f1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px #0009;
+  height: 1.35em;
+  line-height: 1.35em;
+}
+.seat-footer {
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.seat .res {
+  font-size: .62rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+  padding: 2px 8px; border-radius: 999px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+  min-height: 22px; display: inline-flex; align-items: center; justify-content: center;
+}
+.res.win, .res.blackjack { background: #267c4c; color: #eafff1; }
+.res.lose { background: #8a2c35; color: #ffecee; }
+.res.push, .res.surrender { background: rgba(255, 255, 255, 0.2); color: #eef5f0; }
+.seat .cards { height: calc(var(--seat-card-w, 40px) * 1.4 + 14px); }
+
+/* Painted felt betting circle & 3D stacked casino chips */
+.bet-spot {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.bet-circle {
+  width: 40px; height: 26px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(233, 196, 126, 0.44);
+  box-shadow: inset 0 0 0 2px rgba(233, 196, 126, 0.1), 0 1px 2px rgba(0, 0, 0, 0.28);
+  background: rgba(8, 28, 20, 0.22);
+  display: flex; align-items: center; justify-content: center;
+  position: relative;
+}
+.bet-spot.compact .bet-circle { width: 32px; height: 21px; }
+.bet-val {
+  font-size: .64rem; font-weight: 800; color: #f4dfae;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+  font-variant-numeric: tabular-nums;
+  height: 1.2em;
+  line-height: 1.2em;
+}
+.bet-val.empty { visibility: hidden; }
+.bet-spot.compact .bet-val { font-size: .58rem; }
+
+.chip3d-stack {
+  position: relative;
+  width: 26px; height: 15px;
+  display: flex; align-items: center; justify-content: center;
+}
+.bet-spot.compact .chip3d-stack { width: 21px; height: 12px; }
+
+.chip3d {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 100%;
+  border-radius: 50%;
+  transform: translateY(calc(var(--ci, 0) * -3px));
+  border: 2px dashed rgba(255, 255, 255, 0.82);
+  display: flex; align-items: center; justify-content: center;
+}
+.bet-spot.compact .chip3d {
+  transform: translateY(calc(var(--ci, 0) * -2.3px));
+  border-width: 1.5px;
+}
+.chip3d em {
+  font-style: normal;
+  font-size: 7px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.03em;
+  opacity: 0.92;
+}
+.bet-spot.compact .chip3d em { font-size: 6px; }
+
+/* Authentic Vegas clay chip denominations (scoped to .chip3d) */
+.chip3d.c1 { background: #efefe9; color: #1d2b3a; border-color: #3a6fb0; box-shadow: 0 2.5px 0 #b8b8af, 0 3px 5px rgba(0, 0, 0, 0.45); }
+.chip3d.c5 { background: #c53028; color: #fff; box-shadow: 0 2.5px 0 #7c1813, 0 3px 5px rgba(0, 0, 0, 0.45); }
+.chip3d.c25 { background: #1e884b; color: #fff; box-shadow: 0 2.5px 0 #10532c, 0 3px 5px rgba(0, 0, 0, 0.45); }
+.chip3d.c100 { background: #1f2222; color: #f3d796; border-color: #e9c47e; box-shadow: 0 2.5px 0 #0a0c0c, 0 3px 5px rgba(0, 0, 0, 0.5); }
+.chip3d.c500 { background: #6b3ca0; color: #fff; border-color: #f4d6ff; box-shadow: 0 2.5px 0 #411f69, 0 3px 5px rgba(0, 0, 0, 0.48); }
+
 .bet-chip { font-size: .7rem; font-weight: 800; color: var(--ink); background: var(--gold); border-radius: 999px; padding: 2px 8px; }
 
 .flash-stage { display: grid; place-items: center; min-height: 230px; gap: 8px; }
@@ -319,18 +789,150 @@ dialog.sheet::backdrop { background: #050c0bcc; }
 .summary-grid .metric { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 
 @media (min-width: 560px) {
-  :root { --card-w: 64px; }
+  :root { --card-w: 66px; }
   .view-body { padding: 18px 20px 20px; }
+  .casino-table { padding: 18px 18px 32px; }
+  .casino-table[data-seats="3"] .seats-arc { --seat-card-w: 54px; }
+  .casino-table[data-seats="4"] .seats-arc { --seat-card-w: 50px; }
+  .casino-table[data-seats="5"] .seats-arc { --seat-card-w: 46px; }
+  .casino-table[data-seats="6"] .seats-arc { --seat-card-w: 42px; }
+  .casino-table[data-seats="7"] .seats-arc { --seat-card-w: 38px; }
   table.chart { font-size: .82rem; }
   table.chart th, table.chart td { height: 30px; }
 }
+@media (min-width: 640px) {
+  .bar-slot .actions {
+    max-width: 420px;
+    width: 100%;
+    margin-inline: auto;
+    padding: 8px 10px 10px;
+    gap: 6px;
+  }
+  .bar-slot .actions.bet-row {
+    grid-template-columns: repeat(var(--bet-cols, 5), 1fr);
+    max-width: 560px;
+  }
+  .bar-slot .actions.two { max-width: 340px; }
+  .bar-slot .actions.one { max-width: 240px; }
+  .bar-slot .chip-picker { max-width: 460px; width: 100%; margin-inline: auto; }
+}
 @media (min-width: 900px) {
-  .tabs { max-width: 720px; margin: 0 auto; width: 100%; border-top: 0; background: transparent; }
+  :root { --card-w: clamp(64px, min(7vw, 10.2dvh), 112px); }
+  .toast { top: 8px; padding: 8px 14px; font-size: .84rem; }
+  .tabs { max-width: 760px; margin: 0 auto; width: 100%; border-top: 0; background: transparent; }
+  .view.view-play { max-width: min(1480px, 96vw); height: 100%; }
+  .view.view-play .view-body { padding: 10px 24px 8px; gap: 8px; min-height: 0; }
+  .view.view-play .view-body > .panel,
+  .view.view-play .feedback { max-width: 760px; width: 100%; margin-inline: auto; }
+
+  /* Compact single-row desktop toolbar so the casino table commands the screen */
+  .play-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .play-head .intro { display: none; }
+  .play-head .seg { flex: 0 1 auto; }
+  .play-head .statline { margin-left: auto; gap: 14px; }
+  .play-top { display: flex; align-items: center; gap: 16px; flex-wrap: nowrap; }
+  .play-top .count-strip { flex: 1; padding: 5px 14px; }
+  .play-top .statline { margin-top: 0 !important; flex-wrap: nowrap; white-space: nowrap; }
+
+  /* Fill available desktop height cleanly right down to the action bar without vertical overflow */
+  .view.view-play .casino-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .casino-table {
+    flex: 1;
+    justify-content: space-between;
+    min-height: 360px;
+    padding: 14px 28px 26px;
+    border-radius: 22px 22px 180px 180px / 22px 22px 62px 62px;
+    transform: rotateX(5.5deg);
+  }
+  .casino-table.pov-first { transform: rotateX(5.5deg) rotateY(-1.5deg); }
+  .casino-table.pov-third { transform: rotateX(5.5deg) rotateY(1.5deg); }
+
+  /* Single-hand drills (Basic & Index): large tactile cards & exact remaining-height fill */
+  .casino-table.single-felt {
+    --card-w: clamp(76px, min(8vw, 12.8dvh), 126px);
+    min-height: 320px;
+    padding: 14px 34px 20px;
+    border-radius: 22px 22px 160px 160px / 22px 22px 56px 56px;
+  }
+  .casino-table.single-felt .felt-arc-markings { max-width: 920px; margin: -28px auto -30px; }
+  .casino-table.single-felt .single-hero-spot { gap: 5px; padding: 2px 0 4px; }
+  .casino-table.single-felt .hand-total { font-size: 1.05rem; }
+  .casino-table.single-felt .bet-circle { width: 60px; height: 38px; border-width: 2px; }
+  .casino-table.single-felt .chip3d-stack { width: 40px; height: 22px; }
+  .casino-table.single-felt .chip3d em { font-size: 9.5px; }
+  .casino-table.single-felt .bet-val { font-size: .82rem; }
+
+  .dealer-rail { height: 14px; }
+  .chip-rack { width: 156px; height: 10px; }
+  .leather-rail { height: 20px; border-radius: 0 0 180px 180px / 0 0 62px 62px; }
+
+  .table-top-zone,
+  .table-top-zone.single-top {
+    grid-template-columns: minmax(112px, 168px) 1fr minmax(112px, 168px);
+    padding-top: 4px;
+  }
+  .felt-tray .tray3d-canvas { width: clamp(92px, min(10.5vw, 16dvh), 166px); }
+  .cards.dealer-cards.overlap .card + .card { margin-left: calc(var(--card-w) * -0.2); }
+  .felt-arc-markings { width: 92%; max-width: 940px; margin: -28px auto -30px; }
+  .felt-arc-markings svg { max-height: clamp(72px, 11dvh, 140px); }
+  .felt-txt-main { font-size: 17px; }
+  .felt-txt-sub { font-size: 12px; }
+  .felt-txt-ins { font-size: 10.5px; }
+
+  .seats-arc { padding: 2px 16px 32px; gap: 10px; }
+  .casino-table[data-seats="3"] .seats-arc { --seat-card-w: clamp(58px, min(6.2vw, 9.2dvh), 94px); padding-bottom: 30px; }
+  .casino-table[data-seats="4"] .seats-arc { --seat-card-w: clamp(54px, min(5.6vw, 8.8dvh), 88px); padding-bottom: 34px; }
+  .casino-table[data-seats="5"] .seats-arc { --seat-card-w: clamp(50px, min(5.0vw, 8.2dvh), 80px); padding-bottom: 38px; }
+  .casino-table[data-seats="6"] .seats-arc { --seat-card-w: clamp(46px, min(4.4vw, 7.6dvh), 70px); padding-bottom: 40px; }
+  .casino-table[data-seats="7"] .seats-arc { --seat-card-w: clamp(42px, min(4.0vw, 7.2dvh), 62px); padding-bottom: 42px; }
+
+  .seat-footer { height: 52px; }
+  .seat .tot { font-size: .88rem; }
+  .seat .who { font-size: .74rem; }
+  .bet-circle { width: 52px; height: 32px; }
+  .bet-spot.compact .bet-circle { width: 46px; height: 28px; }
+  .chip3d-stack { width: 34px; height: 19px; }
+  .bet-spot.compact .chip3d-stack { width: 30px; height: 17px; }
+  .chip3d em { font-size: 8.5px; }
+  .bet-spot.compact .chip3d em { font-size: 7.5px; }
+  .bet-val { font-size: .76rem; }
+  .bet-spot.compact .bet-val { font-size: .7rem; }
+
+  .card.big { --card-w: clamp(140px, 15dvh, 196px); }
+  .flash-stage { min-height: clamp(280px, 44dvh, 460px); }
+}
+@media (max-height: 820px) {
+  .keypad button { min-height: 44px; font-size: 1.15rem; }
+  .kp-display { min-height: 44px; }
+  .tray-drill-strip { padding: 6px 12px; }
+}
+@media (max-height: 760px) and (min-width: 900px) {
+  .view.view-play .view-body { padding: 6px 24px 6px; gap: 6px; }
+  .view.view-play:has(.felt-slot) .bar-slot { height: 70px; }
+  .view.view-play .bar-slot .actions { padding: 6px 10px 6px; }
+  .view.view-play .bar-slot .act,
+  .view.view-play .bar-slot .actions.one .btn,
+  .view.view-play .bar-slot .actions.two .btn { min-height: 52px; }
+  .casino-table { padding: 10px 26px 18px; min-height: 310px; }
+  .seats-arc { padding: 0 16px 18px !important; }
+  .seat-footer { height: 42px; }
+  .view.view-play .play-panel { bottom: 6px; }
 }
 @media (max-height: 740px) {
   .intro { display: none; }
-  .felt { padding: 10px 12px 12px; gap: 7px; }
-  .view-body { gap: 10px; }
+  .felt:not(.casino-table) { padding: 10px 12px 12px; gap: 7px; }
+  .view-body { gap: 8px; }
 }
 @media (max-width: 360px) {
   :root { --card-w: 50px; }
@@ -342,8 +944,17 @@ dialog.sheet::backdrop { background: #050c0bcc; }
 }
 
 /* ---------- chips ---------- */
-.chip-picker { display: flex; flex-direction: column; gap: 10px; background: var(--bg); padding: 10px 16px 12px; border-top: 1px solid var(--line); }
-.panel .chip-picker { padding: 0; border: 0; background: none; }
+.chip-picker {
+  display: flex; flex-direction: column; gap: 10px;
+  background: rgba(16, 30, 28, 0.96);
+  padding: 12px 16px 12px;
+  border-top: 1px solid var(--line);
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.panel .chip-picker { padding: 0; border: 0; background: none; border-radius: 0; box-shadow: none; backdrop-filter: none; }
 .chip-display { display: flex; align-items: flex-end; justify-content: center; gap: 14px; min-height: 58px; }
 .chip-amount { font-family: Manrope, sans-serif; font-weight: 800; font-size: 1.6rem; font-variant-numeric: tabular-nums; }
 .chip-amount.empty { font-size: .9rem; font-weight: 500; color: var(--muted); }

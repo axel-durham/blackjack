@@ -12,6 +12,9 @@ export const DEFAULT_SETTINGS = {
   haptics: true,
   chips: false, // bet with casino chips instead of unit buttons
   deviations: true, // Casino grades plays with index plays (false = basic strategy only)
+  trayTicks: false, // show frosted deck calibration ticks on the 3D discard tray
+  hideTotals: false, // realistic mode: hide auto-summed hand totals on the felt
+  seatPos: 'middle', // first | middle | third — viewing angle & hero seat on the table arc
   countDisplay: 'rc', // tc | rc | tray — how the Index drill shows the count
   count: { speed: 2, tableSpeed: 2, players: 4, askTc: false },
   sim: { players: 3, speed: 2, checks: true },

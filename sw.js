@@ -1,6 +1,6 @@
 // Offline cache for the static app. Bump VERSION when shipping changes; pages are served
 // cache-first and refreshed in the background, so an update shows up on the next launch.
-const VERSION = 'bj-v20';
+const VERSION = 'bj-v21';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './ui.js', './store.js', './manifest.webmanifest',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
@@ -9,7 +9,7 @@ const ASSETS = [
   './engine/rules.js', './engine/scenarios.js', './engine/strategy.js', './engine/table.js', './engine/tables.js',
   './views/basic.js', './views/bet.js', './views/charts.js', './views/chartview.js', './views/common.js',
   './views/count.js', './views/ev.js', './views/fill.js', './views/index.js', './views/log.js',
-  './views/sim.js', './views/tableview.js',
+  './views/sim.js', './views/sprites.js', './views/tableview.js', './views/tray3d.js',
 ];
 
 self.addEventListener('install', (e) => {

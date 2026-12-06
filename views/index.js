@@ -1,4 +1,4 @@
-import { h, seg, bindKeys, buzz, ACTION_KEYS, trayEl } from '../ui.js';
+import { h, seg, bindKeys, buzz, ACTION_KEYS } from '../ui.js';
 import { settings, saveSettings, stats, record, pct } from '../store.js';
 import { decide, legalActions } from '../engine/strategy.js';
 import { countAround, deviationHand, weightedPick } from '../engine/scenarios.js';
@@ -6,10 +6,12 @@ import { activeDeviations, shouldInsure } from '../engine/active.js';
 import { isTriggered, indexLabel } from '../engine/deviations.js';
 import { plausibleTrueCounts, signed } from '../engine/count.js';
 import { singleFelt, actionBar, nextBar, actionName, handLine } from './common.js';
+import { trayYawForSeat } from './tableview.js';
 
 const MODES = [['tc', 'True count'], ['rc', 'RC + decks'], ['tray', 'RC + tray']];
 
 export function render(root) {
+  root.classList.add('view-play');
   const rules = settings.rules;
   let q = null;
   let answered = false;
@@ -18,8 +20,8 @@ export function render(root) {
   const statEl = h('div', { class: 'statline' });
   const segEl = h('div');
   const countSlot = h('div');
-  const feltSlot = h('div');
-  const fbSlot = h('div');
+  const feltSlot = h('div', { class: 'felt-slot' });
+  const fbSlot = h('div', { class: 'fb-slot' });
   const barSlot = h('div', { class: 'bar-slot' });
 
   const drawSeg = () => segEl.replaceChildren(seg(MODES, settings.countDisplay, (v) => {
@@ -48,8 +50,9 @@ export function render(root) {
     if (mode === 'rc') {
       return h('div', { class: 'count-strip' }, metric('Running count', signed(count.rc)), metric('Decks left', String(count.decks)));
     }
-    return h('div', { class: 'count-strip' }, metric('Running count', signed(count.rc)),
-      trayEl(rules.decks - count.decks, rules.decks));
+    return h('div', { class: 'count-strip' },
+      metric('Running count', signed(count.rc)),
+      metric('Discard tray', `${rules.decks}D shoe · upper-left`));
   }
 
   function next() {
@@ -59,9 +62,12 @@ export function render(root) {
     const d = weightedPick(pool, (x) => x.id, stats.index.cells);
     const count = countAround(d, rules);
     const { cards, up } = deviationHand(d, rules);
-    q = { d, count, cards, up };
+    const tray = settings.countDisplay === 'tray'
+      ? { decksPlayed: rules.decks - count.decks, totalDecks: rules.decks, yaw: trayYawForSeat(settings.seatPos) + (Math.random() - 0.5) * 0.14 }
+      : null;
+    q = { d, count, cards, up, tray };
     countSlot.replaceChildren(countStrip(count, d));
-    feltSlot.replaceChildren(singleFelt(up, cards));
+    feltSlot.replaceChildren(singleFelt(up, cards, { tray }));
     fbSlot.replaceChildren();
 
     // In tray mode the deck estimate is fuzzy: accept any play right for ±½ deck.
@@ -95,6 +101,10 @@ export function render(root) {
     q.bar.buttons[a].classList.add(ok ? 'chosen-good' : 'chosen-bad');
     if (!ok) q.bar.buttons[q.correct].classList.add('correct');
     q.bar.lock();
+    // Reveal frosted calibration ticks on the 3D tray after answering so you can verify your read.
+    if (q.tray) {
+      feltSlot.replaceChildren(singleFelt(up, cards, { tray: { ...q.tray, ticks: true } }));
+    }
     const fired = isTriggered(d, count);
     const tcMath = `TC = ${signed(count.rc)} ÷ ${count.decks} = ${(count.rc / count.decks).toFixed(2)} → ${signed(count.tc)}`;
     const correctName = d.kind === 'insurance' ? (q.correct === 'Y' ? 'Take insurance' : 'No insurance') : actionName(q.correct);
@@ -112,7 +122,6 @@ export function render(root) {
         q.basic && fired && q.basic.action !== q.result.action && h('div', { class: 'muted' }, `Basic strategy would ${actionName(q.basic.action).toLowerCase()}.`),
         lenient && h('div', { class: 'muted' }, `Accepted: at a slightly different deck estimate your play is right (exact answer: ${correctName}).`))));
     if (!ok) buzz(80);
-    requestAnimationFrame(() => fbSlot.firstChild?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
     if (ok && settings.autoAdvance) timer = setTimeout(next, 1400);
     else barSlot.replaceChildren(nextBar('Next hand →', next));
   }
@@ -134,9 +143,12 @@ export function render(root) {
   drawStats();
   root.append(
     h('div', { class: 'view-body' },
-      h('div', null, h('h1', { style: { fontSize: '1.3rem' } }, 'Index plays'),
-        h('p', { class: 'small muted intro' }, 'Every hand is a deviation spot. Convert the count, then decide: basic or deviate?')),
-      segEl, statEl, countSlot, feltSlot, fbSlot),
+      h('div', { class: 'play-head' },
+        h('div', { class: 'play-title' }, h('h1', { style: { fontSize: '1.25rem' } }, 'Index plays'),
+          h('p', { class: 'small muted intro' }, 'Every hand is a deviation spot. Convert the count, then decide: basic or deviate?')),
+        segEl,
+        statEl),
+      countSlot, feltSlot, fbSlot),
     barSlot);
   next();
   return () => clearTimeout(timer);

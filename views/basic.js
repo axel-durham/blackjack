@@ -7,14 +7,15 @@ import { singleFelt, actionBar, nextBar, explainRows, actionName, codeMeaning, h
 let filter = 'all';
 
 export function render(root) {
+  root.classList.add('view-play');
   const rules = settings.rules;
   let current = null;
   let answered = false;
   let timer = null;
 
   const statEl = h('div', { class: 'statline' });
-  const feltSlot = h('div');
-  const fbSlot = h('div');
+  const feltSlot = h('div', { class: 'felt-slot' });
+  const fbSlot = h('div', { class: 'fb-slot' });
   const barSlot = h('div', { class: 'bar-slot' });
   const filters = [['all', 'All'], ['hard', 'Hard'], ['soft', 'Soft'], ['pairs', 'Pairs']];
   if (rules.surrender) filters.push(['surrender', 'Surrender']);
@@ -65,7 +66,6 @@ export function render(root) {
       !ok && explainRows(cards, up, rules, result)));
     if (!ok) {
       buzz(80);
-      requestAnimationFrame(() => fbSlot.firstChild?.scrollIntoView({ behavior: 'smooth', block: 'end' }));
     }
     if (ok && settings.autoAdvance) {
       timer = setTimeout(next, 650);
@@ -84,9 +84,12 @@ export function render(root) {
   drawStats();
   root.append(
     h('div', { class: 'view-body' },
-      h('div', null, h('h1', { style: { fontSize: '1.3rem' } }, 'Basic strategy'),
-        h('p', { class: 'small muted intro' }, 'Play the chart. Hands you miss come back more often.')),
-      segEl, statEl, feltSlot, fbSlot),
+      h('div', { class: 'play-head' },
+        h('div', { class: 'play-title' }, h('h1', { style: { fontSize: '1.25rem' } }, 'Basic strategy'),
+          h('p', { class: 'small muted intro' }, 'Play the chart. Hands you miss come back more often.')),
+        segEl,
+        statEl),
+      feltSlot, fbSlot),
     barSlot);
   next();
   return () => clearTimeout(timer);

@@ -1,6 +1,8 @@
 import { isRed } from './engine/cards.js';
 import { settings } from './store.js';
 import { signed } from './engine/count.js';
+import { createTray3D } from './views/tray3d.js';
+import { cardArtMarkup } from './views/sprites.js';
 
 // Tabs stay mounted but hidden; only the visible one should react to keys or keep dealing.
 export const isShown = (el) => el.isConnected && !el.closest('[hidden]');
@@ -33,21 +35,95 @@ export function put(el, ...kids) {
 }
 
 const RANK_LABEL = { T: '10' };
-// Views re-render whole tables; only animate a card the first time it is drawn face up.
+// Views re-render whole tables; track first draw, previous hidden state (for hole-card flip),
+// and deterministic slight hand-dealt rotation per card object.
 const drawn = new WeakSet();
+const wasHidden = new WeakSet();
+const jitterMap = new WeakMap();
 
-export function cardEl(card, { hidden = false, size = '' } = {}) {
-  if (hidden || !card) return h('div', { class: `card back ${size}`, 'aria-label': 'face-down card' });
+function cardJitter(card) {
+  if (!card || typeof card !== 'object') return 0;
+  if (!jitterMap.has(card)) {
+    const r = ((Math.random() - 0.5) * 3.2);
+    jitterMap.set(card, Math.round(r * 10) / 10);
+  }
+  return jitterMap.get(card);
+}
+
+export function cardEl(card, {
+  hidden = false,
+  size = '',
+  doubled = false,
+  tucked = false,
+  fromX = null,
+  fromY = null,
+  compactArt = false,
+} = {}) {
+  const style = {};
+  if (card && typeof card === 'object') style['--jitter'] = `${cardJitter(card)}deg`;
+  if (fromX != null) style['--from-x'] = `${fromX}px`;
+  if (fromY != null) style['--from-y'] = `${fromY}px`;
+
+  if (hidden || !card) {
+    const freshBack = card && !drawn.has(card);
+    if (card) {
+      drawn.add(card);
+      wasHidden.add(card);
+    }
+    return h('div', {
+      class: `card back ${size} ${tucked ? 'tucked' : ''} ${freshBack ? 'fresh' : ''}`.trim(),
+      style,
+      'aria-label': 'face-down card',
+    }, h('span', { class: 'back-pattern', 'aria-hidden': 'true' }));
+  }
+
   const r = RANK_LABEL[card.rank] ?? card.rank;
   const fresh = !drawn.has(card);
+  const flipped = wasHidden.has(card);
   drawn.add(card);
-  return h('div', { class: `card ${size} ${isRed(card) ? 'red' : ''} ${fresh ? 'fresh' : ''}`, 'aria-label': `${r}${card.suit}` },
-    h('span', { class: 'r' }, r), h('span', { class: 's-small' }, card.suit), h('span', { class: 's' }, card.suit));
+  wasHidden.delete(card);
+
+  const isSmall = size === 'sm' || compactArt;
+  const corner = (cls) => h('span', { class: `corner ${cls}`, 'aria-hidden': 'true' },
+    h('span', { class: 'r' }, r),
+    h('span', { class: 's-small' }, card.suit));
+
+  return h('div', {
+    class: `card ${size} ${isRed(card) ? 'red' : ''} ${fresh ? 'fresh' : ''} ${flipped ? 'flipped' : ''} ${doubled ? 'doubled' : ''}`.trim(),
+    style,
+    'aria-label': `${r}${card.suit}${doubled ? ' (doubled)' : ''}`,
+  },
+    corner('tl'),
+    !isSmall && h('span', { class: 'art-wrap', html: cardArtMarkup(card.rank, card.suit) }),
+    isSmall && h('span', { class: 's', 'aria-hidden': 'true' }, card.suit),
+    corner('br'));
 }
 
 export function cardsEl(cards, opts = {}) {
-  return h('div', { class: `cards ${opts.overlap ? 'overlap' : ''}` },
-    cards.map((c, i) => cardEl(c, { size: opts.size, hidden: opts.hideIndex === i })));
+  const cls = [
+    'cards',
+    opts.overlap ? 'overlap' : '',
+    opts.cascade ? 'cascade' : '',
+    opts.dealer ? 'dealer-cards' : '',
+    opts.doubled && cards.length >= 3 ? 'has-double' : '',
+  ].filter(Boolean).join(' ');
+  return h('div', { class: cls },
+    cards.map((c, i) => {
+      const hidden = opts.hideIndex === i;
+      const isDoubledCard = !!opts.doubled && i === cards.length - 1 && cards.length >= 3;
+      const tucked = !!opts.tuckHole && hidden && i === 1;
+      const el = cardEl(c, {
+        size: opts.size,
+        hidden,
+        doubled: isDoubledCard,
+        tucked,
+        fromX: opts.fromX,
+        fromY: opts.fromY,
+        compactArt: opts.compactArt,
+      });
+      el.style.setProperty('--idx', String(i));
+      return el;
+    }));
 }
 
 export function seg(options, value, onPick, label = '') {
@@ -110,18 +186,21 @@ export function keypad({ question = 'Running count', onSubmit, submitLabel = 'Ch
   return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } }, display, pad);
 }
 
-// Discard tray: how many decks have been played out of the shoe.
-export function trayEl(decksPlayed, totalDecks, { caption = true, compact = false } = {}) {
-  const inner = compact ? 44 : 84;
-  const box = h('div', { class: 'tray-box', 'aria-hidden': 'true', style: { height: `${inner + 4}px` } });
-  const frac = Math.min(1, decksPlayed / totalDecks);
-  box.append(h('div', { class: 'tray-fill', style: { height: `${frac * inner}px` } }));
-  for (let d = 1; d < totalDecks; d++) {
-    box.append(h('div', { class: 'tray-tick', style: { bottom: `${2 + (d / totalDecks) * inner}px` } }));
-  }
-  return h('div', { class: 'tray', 'aria-label': `Discard tray: about ${decksPlayed} of ${totalDecks} decks played` },
-    box,
-    caption && h('div', { class: 'tray-cap' }, 'Discard', h('br'), `tray · ${totalDecks}D shoe`));
+// 3D clear-acrylic discard tray: how many decks have been played out of the shoe.
+export function trayEl(decksPlayed, totalDecks, {
+  caption = true,
+  compact = false,
+  ticks = settings.trayTicks,
+  yaw = -0.36,
+  pitch = 0.32,
+  interactive = false,
+  onFelt = false,
+  width = 104,
+  height = 114,
+} = {}) {
+  return createTray3D(decksPlayed, totalDecks, {
+    caption, compact, ticks: !!ticks, yaw, pitch, interactive, onFelt, width, height,
+  });
 }
 
 export const ACTION_KEYS = { h: 'H', s: 'S', d: 'D', p: 'P', r: 'R' };
