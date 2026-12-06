@@ -91,8 +91,10 @@ test('syncWithGist merges remote and local sessions and pushes merged state', as
     normalizeSession({ id: 'l1', date: '2026-12-02', casino: 'Treasure Island', hours: 1.5, net: -60, evHr: 16, sdHr: 280, updatedAt: 2000 }),
   ];
   let patchedBody = null;
+  let getCache = null;
   const fakeFetch = async (url, init = {}) => {
     if (!init.method || init.method === 'GET') {
+      getCache = init.cache;
       return {
         ok: true,
         json: async () => ({ files: { [GIST_FILE]: { content: toJson(remoteList) } } }),
@@ -106,11 +108,30 @@ test('syncWithGist merges remote and local sessions and pushes merged state', as
   };
 
   const res = await syncWithGist({ token: 'ghp_test', id: 'abc123', localSessions: localList, fetchImpl: fakeFetch });
+  assert.equal(getCache, 'no-store');
   assert.equal(res.sessions.length, 2);
   assert.equal(res.added, 1);
+  assert.equal(res.pushed, true);
   assert.ok(patchedBody);
   const pushed = parseImport(patchedBody.files[GIST_FILE].content);
   assert.equal(pushed.length, 2);
+
+  // When already in sync, syncWithGist should NOT fire a redundant PATCH.
+  patchedBody = null;
+  const noopRes = await syncWithGist({
+    token: 'ghp_test',
+    id: 'abc123',
+    localSessions: res.sessions,
+    fetchImpl: async (url, init = {}) => {
+      if (!init.method || init.method === 'GET') {
+        return { ok: true, json: async () => ({ files: { [GIST_FILE]: { content: toJson(res.sessions) } } }) };
+      }
+      patchedBody = init.body;
+      return { ok: true, json: async () => ({}) };
+    },
+  });
+  assert.equal(noopRes.pushed, false);
+  assert.equal(patchedBody, null);
 });
 
 test('tombstone deletions sync across devices without resurrecting and pair payload round-trips', () => {
@@ -130,4 +151,8 @@ test('tombstone deletions sync across devices without resurrecting and pair payl
 
   const encoded = encodePairPayload({ id: 'gist123', token: 'ghp_secret' });
   assert.deepEqual(decodePairPayload(encoded), { id: 'gist123', token: 'ghp_secret' });
+  assert.deepEqual(
+    decodePairPayload(`https://blackjack.axeldurham.com/#ev/log?pair=${encodeURIComponent(encoded)}`),
+    { id: 'gist123', token: 'ghp_secret' },
+  );
 });

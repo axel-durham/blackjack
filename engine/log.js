@@ -215,9 +215,11 @@ export function parseImport(text) {
   return out;
 }
 
-// Merge incoming sessions into local list without duplicates (id match keeps newer updatedAt;
-// CSV imports without matching id dedupe on exact (date, casino, hours, net)).
-export function mergeSessions(local, incoming) {
+// Merge incoming sessions into local list without duplicates.
+// - Matching id keeps the newer updatedAt (including deletion tombstones).
+// - `dedupeFingerprint` (true for CSV imports without ids, false for Gist sync) prevents
+//   re-importing identical CSV rows while allowing two distinct real sessions with the same stats.
+export function mergeSessions(local, incoming, { dedupeFingerprint = true } = {}) {
   const byId = new Map(local.map((s) => [s.id, s]));
   const fp = (s) => `${s.date}|${s.casino}|${s.hours}|${s.net}`;
   const fps = new Set(local.map(fp));
@@ -234,7 +236,7 @@ export function mergeSessions(local, incoming) {
       }
     } else if (s.deleted) {
       byId.set(s.id, s);
-    } else if (!fps.has(fp(s))) {
+    } else if (!dedupeFingerprint || !fps.has(fp(s))) {
       byId.set(s.id, s);
       fps.add(fp(s));
       added++;
@@ -272,26 +274,31 @@ export async function createPrivateGist(token, sessions, fetchImpl = fetch) {
 export async function syncWithGist({ token, id, localSessions, fetchImpl = fetch }) {
   if (!token?.trim()) throw new Error('Enter a GitHub token');
   if (!id?.trim()) throw new Error('Enter a Gist ID (or create a new private Gist)');
+  // GitHub API sets Cache-Control: max-age=60 on GET /gists/:id; bypass HTTP cache so
+  // sessions logged on another device appear immediately instead of returning a stale copy.
   const getRes = await fetchImpl(`https://api.github.com/gists/${encodeURIComponent(id.trim())}`, {
     headers: gistHeaders(token),
+    cache: 'no-store',
   });
   if (!getRes.ok) throw new Error(`Pull failed (${getRes.status})`);
   const gist = await getRes.json();
   const content = gist.files?.[GIST_FILE]?.content;
   const remote = content ? parseImport(content) : [];
-  const { sessions: merged, added, updated } = mergeSessions(localSessions, remote);
+  const { sessions: merged, added, updated } = mergeSessions(localSessions, remote, { dedupeFingerprint: false });
 
-  // Push merged result back if remote differs in length or content
-  const nextJson = toJson(merged);
-  if (content !== nextJson) {
+  // Only PATCH if the actual session records differ (ignore exportedAt timestamp differences).
+  const remoteOrdered = sortSessions(remote);
+  const needsPush = !content || JSON.stringify(remoteOrdered) !== JSON.stringify(merged);
+  if (needsPush) {
     const patchRes = await fetchImpl(`https://api.github.com/gists/${encodeURIComponent(id.trim())}`, {
       method: 'PATCH',
       headers: gistHeaders(token),
-      body: JSON.stringify({ files: { [GIST_FILE]: { content: nextJson } } }),
+      cache: 'no-store',
+      body: JSON.stringify({ files: { [GIST_FILE]: { content: toJson(merged) } } }),
     });
     if (!patchRes.ok) throw new Error(`Push failed (${patchRes.status})`);
   }
-  return { sessions: merged, added, updated, pulled: remote.length };
+  return { sessions: merged, added, updated, pulled: remote.length, pushed: needsPush };
 }
 
 // Encode/decode fragment-only pairing payload for 1-tap laptop -> phone setup.
@@ -300,7 +307,10 @@ export function encodePairPayload({ token, id }) {
 }
 
 export function decodePairPayload(encoded) {
-  const data = JSON.parse(atob(encoded));
+  let raw = String(encoded ?? '').trim();
+  const m = raw.match(/pair=([^&#\s]+)/);
+  if (m) raw = decodeURIComponent(m[1]);
+  const data = JSON.parse(atob(raw));
   if (!data?.id || !data?.token) throw new Error('Invalid pairing link');
   return { id: String(data.id).trim(), token: String(data.token).trim() };
 }

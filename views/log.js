@@ -13,8 +13,8 @@ import {
   mergeSessions,
   createPrivateGist,
   syncWithGist,
-  pushToGist,
   encodePairPayload,
+  decodePairPayload,
 } from '../engine/log.js';
 
 const fmtDollar = (n, signed = false) => {
@@ -139,6 +139,7 @@ export function renderLog(host, onChange = null) {
   let activeTrip = 'all';
   let editingId = null;
   let syncing = false;
+  let pendingSync = false;
   let syncError = null;
   let alive = true;
 
@@ -182,9 +183,13 @@ export function renderLog(host, onChange = null) {
 
   const isConnected = () => Boolean(settings.gist?.token?.trim() && settings.gist?.id?.trim());
 
-  const runSync = async ({ silent = false } = {}) => {
+  const runSync = async ({ silent = false, showError = !silent } = {}) => {
     const g = settings.gist;
-    if (!g?.token?.trim() || !g?.id?.trim() || syncing) return;
+    if (!g?.token?.trim() || !g?.id?.trim()) return;
+    if (syncing) {
+      pendingSync = true;
+      return;
+    }
     syncing = true;
     syncError = null;
     drawSync();
@@ -203,32 +208,20 @@ export function renderLog(host, onChange = null) {
     } catch (err) {
       if (!alive) return;
       syncError = err.message;
-      if (!silent) toast(err.message);
+      if (showError) toast(`Gist sync failed: ${err.message}`);
     } finally {
       syncing = false;
       if (alive) drawSync();
+      if (pendingSync && alive) {
+        pendingSync = false;
+        runSync({ silent: true, showError: true });
+      }
     }
   };
 
-  const backgroundPush = async () => {
-    const g = settings.gist;
-    if (!g?.token?.trim() || !g?.id?.trim()) return;
-    syncing = true;
-    syncError = null;
-    drawSync();
-    try {
-      await pushToGist({ token: g.token, id: g.id, sessions: sessionLog });
-      if (!alive) return;
-      g.lastSync = Date.now();
-      saveSettings();
-    } catch (err) {
-      if (!alive) return;
-      syncError = err.message;
-    } finally {
-      syncing = false;
-      if (alive) drawSync();
-    }
-  };
+  // Always pull-merge-push on edits/deletes instead of blindly overwriting the remote Gist,
+  // and surface errors so failed phone pushes don't go unnoticed.
+  const backgroundPush = () => runSync({ silent: true, showError: true });
 
   const replaceLog = (nextList) => {
     sessionLog.splice(0, sessionLog.length, ...nextList);
@@ -466,7 +459,8 @@ export function renderLog(host, onChange = null) {
             target: '_blank', rel: 'noopener', style: { color: 'var(--gold)' },
           }, 'Create a GitHub token (gist scope)'),
           ' → 2. Paste it below & tap ', h('b', null, 'Create private Gist'),
-          ' → 3. Tap ', h('b', null, 'Copy phone link'), ' and open it on your iPhone.'),
+          ' → 3. Tap ', h('b', null, 'Copy phone link'), ' and paste it in your iPhone Home Screen app via ',
+          h('b', null, 'Paste setup link'), '.'),
         h('label', { class: 'log-field' }, h('span', null, 'GitHub Token (gist scope only)'),
           h('input', {
             type: 'password', autocomplete: 'off', value: g.token, placeholder: 'ghp_…',
@@ -485,6 +479,27 @@ export function renderLog(host, onChange = null) {
           })),
         h('div', { class: 'row' },
           createBtn,
+          !connected && h('button', {
+            type: 'button', class: 'btn ghost sm', disabled: syncing,
+            onclick: async () => {
+              let text = '';
+              try { text = await navigator.clipboard.readText(); } catch { /* prompt fallback */ }
+              if (!text || !text.includes('pair=')) {
+                text = prompt('Paste the pairing link copied from your laptop or Safari:') ?? '';
+              }
+              if (!text.trim()) return;
+              try {
+                const { id, token } = decodePairPayload(text);
+                g.id = id;
+                g.token = token;
+                saveSettings();
+                drawSync();
+                await runSync({ silent: false });
+              } catch {
+                toast('Invalid pairing link. Copy it using "Copy phone link" first.');
+              }
+            },
+          }, 'Paste setup link'),
           connected && h('button', {
             type: 'button', class: 'btn primary sm', disabled: syncing,
             onclick: () => runSync({ silent: false }),
@@ -657,15 +672,22 @@ export function renderLog(host, onChange = null) {
   host.replaceChildren(grid);
   drawAll();
 
-  // Auto-sync when opening Results Log or returning to the tab (if connected).
+  // Auto-sync when opening Results Log, returning to the tab, focusing the window, or coming back online.
   if (isConnected()) runSync({ silent: true });
   const onVis = () => {
     if (document.visibilityState === 'visible' && isConnected()) runSync({ silent: true });
   };
+  const onFocus = () => {
+    if (isConnected()) runSync({ silent: true });
+  };
   document.addEventListener('visibilitychange', onVis);
+  window.addEventListener('focus', onFocus);
+  window.addEventListener('online', onFocus);
 
   return () => {
     alive = false;
     document.removeEventListener('visibilitychange', onVis);
+    window.removeEventListener('focus', onFocus);
+    window.removeEventListener('online', onFocus);
   };
 }
