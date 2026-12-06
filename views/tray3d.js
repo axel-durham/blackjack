@@ -105,6 +105,7 @@ export function drawDiscardTray(canvas, {
   }
 
   const ctx = canvas.getContext('2d');
+  if (!ctx) return;
   ctx.save();
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, cssW, cssH);
@@ -522,6 +523,54 @@ export function drawDiscardTray(canvas, {
   ctx.restore();
 }
 
+// Reusable offscreen scratch canvas + bounded data-URL cache for static trays.
+// Prevents mobile WebKit from accumulating detached high-DPI canvas backing stores across hands.
+let scratchCanvas = null;
+const staticTrayCache = new Map();
+const STATIC_CACHE_MAX = 32;
+
+function renderStaticTrayImg(w, h, opts) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const key = [
+    w, h, dpr.toFixed(2),
+    Math.round(opts.decksPlayed * 100),
+    opts.totalDecks,
+    opts.yaw.toFixed(3),
+    opts.pitch.toFixed(3),
+    opts.ticks ? 1 : 0,
+    opts.onFelt ? 1 : 0,
+  ].join('|');
+
+  let src = staticTrayCache.get(key);
+  if (!src) {
+    if (!scratchCanvas) scratchCanvas = document.createElement('canvas');
+    scratchCanvas.dataset.w = String(w);
+    scratchCanvas.dataset.h = String(h);
+    drawDiscardTray(scratchCanvas, opts);
+    try {
+      src = scratchCanvas.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+    if (!src || src === 'data:,') return null;
+    if (staticTrayCache.size >= STATIC_CACHE_MAX) {
+      staticTrayCache.delete(staticTrayCache.keys().next().value);
+    }
+    staticTrayCache.set(key, src);
+  }
+  const img = document.createElement('img');
+  img.className = 'tray3d-canvas';
+  img.src = src;
+  img.alt = '';
+  img.setAttribute('aria-hidden', 'true');
+  img.draggable = false;
+  if (!opts.onFelt) {
+    img.style.width = `${w}px`;
+    img.style.height = `${h}px`;
+  }
+  return img;
+}
+
 /**
  * Create a self-contained 3D discard tray DOM element.
  * Supports optional drag-to-tilt when `interactive` is true.
@@ -540,52 +589,61 @@ export function createTray3D(decksPlayed, totalDecks, {
   // On-felt trays render at high internal resolution and scale responsively via CSS width.
   const w = onFelt ? 216 : (compact ? Math.round(width * 0.7) : width);
   const h = onFelt ? 236 : (compact ? Math.round(height * 0.7) : height);
-  const canvas = document.createElement('canvas');
-  canvas.className = `tray3d-canvas${interactive ? ' interactive' : ''}`;
-  if (!onFelt) {
-    canvas.style.width = `${w}px`;
-    canvas.style.height = `${h}px`;
+  let mediaEl = null;
+
+  if (!interactive) {
+    mediaEl = renderStaticTrayImg(w, h, { decksPlayed, totalDecks, yaw, pitch, ticks, onFelt });
   }
-  canvas.dataset.w = String(w);
-  canvas.dataset.h = String(h);
-  canvas.setAttribute('aria-hidden', 'true');
 
-  let curYaw = yaw;
-  let curPitch = pitch;
-  const paint = () => drawDiscardTray(canvas, {
-    decksPlayed, totalDecks, yaw: curYaw, pitch: curPitch, ticks, onFelt,
-  });
-  paint();
+  if (!mediaEl) {
+    const canvas = document.createElement('canvas');
+    canvas.className = `tray3d-canvas${interactive ? ' interactive' : ''}`;
+    if (!onFelt) {
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+    }
+    canvas.dataset.w = String(w);
+    canvas.dataset.h = String(h);
+    canvas.setAttribute('aria-hidden', 'true');
 
-  if (interactive) {
-    let dragging = false;
-    let lastX = 0;
-    let lastY = 0;
-    canvas.title = 'Drag to inspect angle';
-    canvas.addEventListener('pointerdown', (e) => {
-      dragging = true;
-      lastX = e.clientX;
-      lastY = e.clientY;
-      canvas.setPointerCapture?.(e.pointerId);
+    let curYaw = yaw;
+    let curPitch = pitch;
+    const paint = () => drawDiscardTray(canvas, {
+      decksPlayed, totalDecks, yaw: curYaw, pitch: curPitch, ticks, onFelt,
     });
-    canvas.addEventListener('pointermove', (e) => {
-      if (!dragging) return;
-      curYaw = Math.max(-1.15, Math.min(-0.22, curYaw + (e.clientX - lastX) * 0.012));
-      curPitch = Math.max(0.12, Math.min(0.62, curPitch + (e.clientY - lastY) * 0.008));
-      lastX = e.clientX;
-      lastY = e.clientY;
-      paint();
-    });
-    const end = () => { dragging = false; };
-    canvas.addEventListener('pointerup', end);
-    canvas.addEventListener('pointercancel', end);
+    paint();
+
+    if (interactive) {
+      let dragging = false;
+      let lastX = 0;
+      let lastY = 0;
+      canvas.title = 'Drag to inspect angle';
+      canvas.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        canvas.setPointerCapture?.(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        curYaw = Math.max(-1.15, Math.min(-0.22, curYaw + (e.clientX - lastX) * 0.012));
+        curPitch = Math.max(0.12, Math.min(0.62, curPitch + (e.clientY - lastY) * 0.008));
+        lastX = e.clientX;
+        lastY = e.clientY;
+        paint();
+      });
+      const end = () => { dragging = false; };
+      canvas.addEventListener('pointerup', end);
+      canvas.addEventListener('pointercancel', end);
+    }
+    mediaEl = canvas;
   }
 
   const wrap = document.createElement('div');
   wrap.className = `tray tray3d${compact ? ' compact' : ''}${onFelt ? ' on-felt' : ''}`;
   wrap.setAttribute('role', 'img');
   wrap.setAttribute('aria-label', `Discard tray: about ${Math.round(decksPlayed * 2) / 2} of ${totalDecks} decks played`);
-  wrap.append(canvas);
+  wrap.append(mediaEl);
 
   if (caption) {
     const cap = document.createElement('div');

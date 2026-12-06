@@ -112,7 +112,12 @@ export function render(root) {
       ? `Index ${indexLabel(d)} — running count is ${signed(count.rc)}, so ${fired ? 'deviate' : 'play basic'}.`
       : `Index ${indexLabel(d)} — true count is ${signed(count.tc)}, so ${fired ? 'deviate' : 'play basic'}.`;
     const lenient = ok && a !== q.correct;
-    fbSlot.replaceChildren(h('div', { class: `feedback ${ok ? 'good' : 'bad'}` },
+    const auto = ok && settings.autoAdvance;
+    fbSlot.replaceChildren(h('div', {
+      class: `feedback ${ok ? 'good' : 'bad'}`,
+      onclick: auto ? next : null,
+      style: auto ? { cursor: 'pointer' } : null,
+    },
       h('div', { class: 'fb-head' }, h('span', null, ok ? '✓' : '✗'), h('span', null, ok ? correctName : `Correct: ${correctName}`),
         h('span', { class: 'small muted', style: { fontWeight: 500, marginLeft: 'auto' } }, d.kind === 'insurance' ? 'Dealer shows A' : handLine(cards, up))),
       h('div', { class: 'fb-body' },
@@ -122,7 +127,7 @@ export function render(root) {
         q.basic && fired && q.basic.action !== q.result.action && h('div', { class: 'muted' }, `Basic strategy would ${actionName(q.basic.action).toLowerCase()}.`),
         lenient && h('div', { class: 'muted' }, `Accepted: at a slightly different deck estimate your play is right (exact answer: ${correctName}).`))));
     if (!ok) buzz(80);
-    if (ok && settings.autoAdvance) timer = setTimeout(next, 1400);
+    if (auto) timer = setTimeout(next, 1400);
     else barSlot.replaceChildren(nextBar('Next hand →', next));
   }
 

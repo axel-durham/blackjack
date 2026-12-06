@@ -4,31 +4,44 @@ import { UPS, charts } from './tables.js';
 import { activeDeviations } from './active.js';
 import { trueCount } from './count.js';
 
-// Random non-ace cards (values 2..10) summing to `total`. Two-card hands are never pairs.
-export function composeHard(total, n, rng = Math.random) {
-  for (let tries = 0; tries < 500; tries++) {
-    const vals = [];
-    let left = total;
-    for (let i = 0; i < n - 1; i++) {
-      const maxV = Math.min(10, left - 2 * (n - 1 - i));
-      if (maxV < 2) break;
-      const v = randInt(rng, 2, maxV);
-      vals.push(v);
-      left -= v;
+// Random non-ace cards (values 2..10) summing to `total`.
+// Two-card hands are never pairs unless `allowPair` is true (used for the non-ace cards of a 3+ card soft hand).
+export function composeHard(total, n, rng = Math.random, { allowPair = false } = {}) {
+  if (n < 1 || total < 2 * n || total > 10 * n) return null;
+  if (n === 1) return [cardOfValue(total, rng)];
+  if (n === 2) {
+    const minV = Math.max(2, total - 10);
+    const maxV = Math.min(10, total - 2);
+    const choices = [];
+    for (let v = minV; v <= maxV; v++) {
+      if (!allowPair && v * 2 === total) continue;
+      choices.push(v);
     }
-    if (vals.length !== n - 1 || left < 2 || left > 10) continue;
-    vals.push(left);
-    if (n === 2 && vals[0] === vals[1]) continue;
-    return vals.map((v) => cardOfValue(v, rng));
+    if (!choices.length) return null;
+    const v = pick(rng, choices);
+    return [cardOfValue(v, rng), cardOfValue(total - v, rng)];
   }
-  return null;
+  const vals = [];
+  let left = total;
+  for (let i = 0; i < n - 1; i++) {
+    const rem = n - 1 - i;
+    const minV = Math.max(2, left - 10 * rem);
+    const maxV = Math.min(10, left - 2 * rem);
+    if (minV > maxV) return null;
+    const v = randInt(rng, minV, maxV);
+    vals.push(v);
+    left -= v;
+  }
+  if (left < 2 || left > 10) return null;
+  vals.push(left);
+  return vals.map((v) => cardOfValue(v, rng));
 }
 
 // Soft hand: an ace plus non-ace cards summing to total - 11.
 export function composeSoft(total, n, rng = Math.random) {
   const rest = total - 11;
   if (n === 2) return rest >= 2 && rest <= 9 ? [makeCard('A', rng), cardOfValue(rest, rng)] : null;
-  const others = composeHard(rest, n - 1, rng);
+  const others = composeHard(rest, n - 1, rng, { allowPair: true });
   return others ? [makeCard('A', rng), ...others] : null;
 }
 
@@ -74,8 +87,9 @@ export function basicHand(sit, rng = Math.random) {
   const up = cardOfValue(sit.up, rng);
   let cards;
   if (sit.table === 'pairs') cards = pairOf(sit.key, rng);
-  else if (sit.table === 'soft') cards = rng() < 0.15 && sit.key - 11 >= 4 ? composeSoft(sit.key, 3, rng) : composeSoft(sit.key, 2, rng);
-  else if (sit.table === 'surrender') cards = composeHard(sit.key, 2, rng);
+  else if (sit.table === 'soft') {
+    cards = (rng() < 0.15 && sit.key - 11 >= 4 ? composeSoft(sit.key, 3, rng) : null) ?? composeSoft(sit.key, 2, rng);
+  } else if (sit.table === 'surrender') cards = composeHard(sit.key, 2, rng);
   else {
     const multi = rng() < 0.15 && sit.key >= 7;
     cards = composeHard(sit.key, multi ? 3 : 2, rng) ?? composeHard(sit.key, 2, rng);

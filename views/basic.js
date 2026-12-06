@@ -59,7 +59,12 @@ export function render(root) {
     if (!ok) bar.buttons[result.action].classList.add('correct');
     bar.lock();
     const meaning = codeMeaning(result.code, cards);
-    fbSlot.replaceChildren(h('div', { class: `feedback ${ok ? 'good' : 'bad'}` },
+    const auto = ok && settings.autoAdvance;
+    fbSlot.replaceChildren(h('div', {
+      class: `feedback ${ok ? 'good' : 'bad'}`,
+      onclick: auto ? next : null,
+      style: auto ? { cursor: 'pointer' } : null,
+    },
       h('div', { class: 'fb-head' }, h('span', null, ok ? '✓' : '✗'), h('span', null, ok ? actionName(result.action) : `Correct: ${actionName(result.action)}`),
         h('span', { class: 'small muted', style: { fontWeight: 500, marginLeft: 'auto' } }, handLine(cards, up))),
       !ok && h('div', { class: 'fb-body' }, `You chose `, h('b', null, actionName(a)), '. ', meaning),
@@ -67,7 +72,7 @@ export function render(root) {
     if (!ok) {
       buzz(80);
     }
-    if (ok && settings.autoAdvance) {
+    if (auto) {
       timer = setTimeout(next, 650);
     } else {
       barSlot.replaceChildren(nextBar('Next hand →', next));

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decide } from '../engine/strategy.js';
+import { decide, legalActions } from '../engine/strategy.js';
 import { handInfo } from '../engine/hand.js';
 import { DEFAULT_RULES } from '../engine/rules.js';
-import { composeHard } from '../engine/scenarios.js';
+import { composeHard, composeSoft, basicSituations, basicHand, deviationSituations, deviationHand } from '../engine/scenarios.js';
 
 const c = (s) => s.split(',').map((r) => ({ rank: r, suit: '♠' }));
 const UPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
@@ -131,6 +131,58 @@ test('double-deck chart differences (Wizard of Odds 2D)', () => {
   assert.equal(decide(c('8,8'), 11, { ...dd, das: false }).action, 'R');
   assert.equal(decide(c('8,8'), 11, dd).action, 'P');
   assert.equal(decide(c('8,8'), 11, { ...DEFAULT_RULES, das: false }).action, 'P', 'shoe game still splits');
+});
+
+test('composeSoft handles 2-card and 3-card soft totals including Soft 15', () => {
+  for (let t = 13; t <= 20; t++) {
+    const c2 = composeSoft(t, 2);
+    assert.ok(c2, `composeSoft(${t}, 2)`);
+    assert.equal(c2.length, 2);
+    assert.deepEqual([handInfo(c2).total, handInfo(c2).soft], [t, true]);
+  }
+  for (let t = 15; t <= 20; t++) {
+    for (let i = 0; i < 20; i++) {
+      const c3 = composeSoft(t, 3);
+      assert.ok(c3, `composeSoft(${t}, 3)`);
+      assert.equal(c3.length, 3);
+      const info = handInfo(c3);
+      assert.equal(info.total, t);
+      assert.equal(info.soft, true);
+      assert.equal(info.pair, null);
+    }
+  }
+});
+
+test('basicHand and deviationHand never return null cards across all cells and rules', () => {
+  const ruleSets = [
+    DEFAULT_RULES,
+    { ...DEFAULT_RULES, surrender: false },
+    { ...DEFAULT_RULES, h17: false },
+    { ...DEFAULT_RULES, decks: 2, das: false },
+  ];
+  for (const rules of ruleSets) {
+    for (const sit of basicSituations(rules)) {
+      // Force both the 3-card branch (rng=0) and 2-card branch (rng=0.5) plus random draws.
+      for (const rng of [() => 0, () => 0.5, Math.random]) {
+        const { cards, up } = basicHand(sit, rng);
+        assert.ok(Array.isArray(cards) && cards.length >= 2, `basicHand ${sit.table}:${sit.key} v ${sit.up}`);
+        const legal = legalActions(cards, rules);
+        const res = decide(cards, up, rules, { legal });
+        assert.ok(res.action);
+      }
+    }
+    for (const d of deviationSituations(rules)) {
+      for (const rng of [() => 0, () => 0.5, Math.random]) {
+        const { cards, up } = deviationHand(d, rules, rng);
+        assert.ok(Array.isArray(cards) && cards.length >= 2, `deviationHand ${d.id}`);
+        if (d.kind !== 'insurance') {
+          const legal = legalActions(cards, rules);
+          const res = decide(cards, up, rules, { legal });
+          assert.ok(res.action);
+        }
+      }
+    }
+  }
 });
 
 test('8 decks uses the shoe chart', () => {
