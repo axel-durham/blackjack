@@ -5,6 +5,21 @@ import { signed, trueCount, plausibleTrueCounts } from '../engine/count.js';
 import { TableState, playRound } from '../engine/table.js';
 import { tableEl, shoeInfo, sleep, TABLE_SPEEDS, tablePace } from './tableview.js';
 
+const DECK_SPEEDS = [
+  { rate: 0.75, label: '0.75/s', tier: 'Learner' },
+  { rate: 1, label: '1/s', tier: 'Steady' },
+  { rate: 1.25, label: '1.25/s', tier: 'Moderate' },
+  { rate: 1.5, label: '1.5/s', tier: 'Brisk' },
+  { rate: 2, label: '2/s', tier: 'Pro' },
+  { rate: 2.5, label: '2.5/s', tier: 'Blitz' },
+];
+
+function deckSpeedMeta(rate) {
+  return DECK_SPEEDS.reduce((best, cur) => (
+    Math.abs(cur.rate - rate) < Math.abs(best.rate - rate) ? cur : best
+  ), DECK_SPEEDS[1]);
+}
+
 let mode = 'table';
 
 export function render(root) {
@@ -41,19 +56,31 @@ export function render(root) {
   // ---------------- deck countdown ----------------
   function deckMode(el) {
     let run = { cancelled: false };
+    const speedLabel = h('div', { class: 'small muted' });
     const speedSeg = h('div');
     const perFlash = h('div');
     const opts = settings.count;
     opts.flash ??= 1;
+    opts.speed = deckSpeedMeta(opts.speed ?? 1).rate;
     const drawOpts = () => {
-      speedSeg.replaceChildren(seg([[1, '1/s'], [2, '2/s'], [3, '3/s'], [4, '4/s'], [6, '6/s']], opts.speed, (v) => { opts.speed = v; saveSettings(); drawOpts(); }, 'Speed'));
+      const meta = deckSpeedMeta(opts.speed);
+      const flashMs = (1000 / opts.speed) * (opts.flash === 2 ? 1.4 : 1);
+      const estSecs = Math.round((50 / opts.flash) * (flashMs / 1000));
+      speedLabel.textContent = opts.flash === 2
+        ? `Speed · ${meta.tier} (${(flashMs / 1000).toFixed(2).replace(/0$/, '')}s/pair · ~${estSecs}s deck)`
+        : `Speed · ${meta.tier} (~${estSecs}s deck)`;
+      const s = seg(DECK_SPEEDS.map((x) => [x.rate, x.label]), opts.speed, (v) => { opts.speed = v; saveSettings(); drawOpts(); }, 'Speed');
+      s.classList.add('compact');
+      speedSeg.replaceChildren(s);
       perFlash.replaceChildren(seg([[1, 'One card'], [2, 'Two at a time']], opts.flash, (v) => { opts.flash = v; saveSettings(); drawOpts(); }, 'Cards per flash'));
     };
     drawOpts();
     const best = stats.count.deckBest;
     const intro = h('div', { class: 'panel' },
       h('p', { class: 'small' }, 'One deck is dealt with 1–3 cards secretly removed. Keep the running count, then enter it at the end. Pros count a deck in under 25 seconds.'),
-      speedSeg, perFlash,
+      speedLabel, speedSeg,
+      h('div', { class: 'small muted' }, 'Cards per flash'),
+      perFlash,
       best && h('p', { class: 'small muted' }, `Best correct run: ${best.toFixed(1)}s`),
       h('button', { class: 'btn primary block', onclick: go }, 'Start'));
     el.replaceChildren(intro);

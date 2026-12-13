@@ -90,6 +90,7 @@ main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling
 .seg { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; overflow-x: auto; scrollbar-width: none; }
 .seg::-webkit-scrollbar { display: none; }
 .seg button { flex: 1 0 auto; padding: 8px 12px; min-height: 38px; border-radius: 8px; color: var(--muted); font-size: .85rem; font-weight: 600; white-space: nowrap; }
+.seg.compact button { padding: 8px 6px; font-size: .82rem; }
 .seg button[aria-pressed=true] { background: var(--gold); color: var(--ink); }
 
 .statline { display: flex; gap: 14px; font-size: .8rem; color: var(--muted); flex-wrap: wrap; }
