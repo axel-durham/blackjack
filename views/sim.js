@@ -19,7 +19,11 @@ export function render(root) {
   let session = null;
   const body = h('div', { class: 'view-body' });
   const barSlot = h('div', { class: 'bar-slot' });
+  let redrawSetup = null;
   root.append(body, barSlot);
+  root.addEventListener('bj:tab-show', () => {
+    if (!root.classList.contains('in-session')) redrawSetup?.();
+  });
   setup();
   return () => {
     alive = false;
@@ -39,8 +43,8 @@ export function render(root) {
       h('div', { class: 'panel' },
         h('div', { class: 'small muted' }, 'Other players'),
         seg([[0, 'Heads-up'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], o.players, (v) => { o.players = v; saveSettings(); draw(); }),
-        o.players > 0 && h('div', { class: 'small muted' }, 'Your seat on the table'),
-        o.players > 0 && seg([['first', '1st base'], ['middle', 'Middle'], ['third', '3rd base']], settings.seatPos ?? 'middle', (v) => { settings.seatPos = v; saveSettings(); draw(); }, 'Seat'),
+        o.players > 0 && h('div', { class: 'small muted' }, 'Table seat'),
+        o.players > 0 && seg([['first', '1st base'], ['middle', 'Middle'], ['third', '3rd base']], settings.seatPos ?? 'middle', (v) => { settings.seatPos = v; saveSettings(); draw(); }, 'Table seat'),
         h('div', { class: 'small muted' }, 'Grade my plays against'),
         seg([[false, 'Basic strategy'], [true, 'Basic + deviations']], settings.deviations !== false, (v) => { settings.deviations = v; saveSettings(); draw(); }, 'Scoring'),
         h('div', { class: 'small muted' }, 'Dealing speed'),
@@ -51,7 +55,7 @@ export function render(root) {
           Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { settings.chips = e.target.checked; saveSettings(); } }), { checked: !!settings.chips })),
         h('label', { class: 'field' }, h('span', null, 'Surprise count checks', h('small', null, 'Asked for the running count before some rounds')),
           Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { o.checks = e.target.checked; saveSettings(); } }), { checked: !!o.checks })),
-        h('label', { class: 'field' }, h('span', null, 'Hide hand totals (realistic)', h('small', null, 'Read cards and cancel pairs by sight without printed sums')),
+        h('label', { class: 'field' }, h('span', null, 'Hide hand totals', h('small', null, 'Read cards and cancel pairs by sight without printed totals')),
           Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { settings.hideTotals = e.target.checked; saveSettings(); } }), { checked: !!settings.hideTotals })),
         h('label', { class: 'field' }, h('span', null, 'Tray calibration ticks', h('small', null, 'Show frosted deck lines on the 3D discard tray')),
           Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { settings.trayTicks = e.target.checked; saveSettings(); } }), { checked: !!settings.trayTicks })),
@@ -59,6 +63,7 @@ export function render(root) {
           Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { o.showCount = e.target.checked; saveSettings(); } }), { checked: !!o.showCount })),
         h('button', { class: 'btn primary block', onclick: play }, 'Sit down')),
       history());
+    redrawSetup = draw;
     draw();
   }
 

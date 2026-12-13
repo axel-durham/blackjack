@@ -61,6 +61,8 @@ p { margin: 0; line-height: 1.5; }
 }
 .brand { font-weight: 700; font-size: 1.05rem; color: inherit; text-decoration: none; white-space: nowrap; flex-shrink: 0; }
 .rules-pill { margin-left: auto; font-size: .68rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 5px 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rules-pill:hover { color: var(--text); border-color: #ffffff33; }
+.rules-pill:active { background: #ffffff14; }
 .icon-btn { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); font-size: 1.3rem; }
 .icon-btn:active { background: #ffffff14; }
 
@@ -470,6 +472,7 @@ main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling
 .tray-drill-strip { padding: 8px 14px; }
 .tray-drill-slot { display: flex; align-items: center; }
 .tray-hint { display: block; font-size: .68rem; color: var(--muted); margin-top: 6px; opacity: 0.8; }
+.bet-segs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 
 .tray, .tray3d { display: flex; align-items: center; gap: 8px; }
 .tray3d.on-felt { gap: 0; }
@@ -948,6 +951,7 @@ dialog.sheet::backdrop { background: #050c0bcc; }
   .brand { font-size: .96rem; }
   .icon-btn { width: 34px; height: 34px; font-size: 1.15rem; }
   .tabs a .ti { font-size: 1.12rem; }
+  .play-head { gap: 6px; }
   .play-head .intro { display: none; }
   .view.view-play:has(.felt-slot),
   .view.view-play.in-session { height: 100%; }

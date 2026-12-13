@@ -1,4 +1,4 @@
-import { h, seg, keypad, trayEl, buzz, chipPicker } from '../ui.js';
+import { h, seg, keypad, trayEl, buzz, chipPicker, bindKeys } from '../ui.js';
 import { settings, saveSettings, stats, saveStats, pct } from '../store.js';
 import { randInt } from '../engine/cards.js';
 import { trueCount, plausibleTrueCounts, signed } from '../engine/count.js';
@@ -10,18 +10,23 @@ let show = 'tray';
 export function render(root) {
   const rules = settings.rules;
   const ramp = settings.ramp;
+  let timer = null;
+  let waitingNext = false;
+  let lastChips = !!settings.chips;
   const statEl = h('div', { class: 'statline' });
   const segEl = h('div');
-  const stage = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } });
+  const stage = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } });
 
   const drawStats = () => statEl.replaceChildren(
     h('span', null, 'True count ', h('b', null, pct(stats.tc.correct, stats.tc.answered))),
     h('span', null, 'Bet sizing ', h('b', null, pct(stats.bet.correct, stats.bet.answered))));
-  const drawSeg = () => segEl.replaceChildren(h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
-    seg([['tray', 'Read the tray'], ['decks', 'Decks given']], show, (v) => { show = v; drawSeg(); next(); }, 'Deck display'),
-    seg([[false, 'Bet in units'], [true, 'Bet with chips']], !!settings.chips, (v) => { settings.chips = v; saveSettings(); drawSeg(); next(); }, 'Bet input')));
+  const drawSeg = () => segEl.replaceChildren(h('div', { class: 'bet-segs' },
+    Object.assign(seg([['tray', 'Tray'], ['decks', 'Decks']], show, (v) => { show = v; drawSeg(); next(); }, 'Deck display'), { className: 'seg compact' }),
+    Object.assign(seg([[false, 'Units'], [true, 'Chips']], !!settings.chips, (v) => { settings.chips = v; lastChips = v; saveSettings(); drawSeg(); next(); }, 'Bet input'), { className: 'seg compact' })));
 
   function next() {
+    clearTimeout(timer);
+    waitingNext = false;
     const minD = rules.decks <= 2 ? 0.5 : 1;
     const steps = [];
     for (let d = minD; d <= rules.decks - 0.5; d += 0.5) steps.push(d);
@@ -41,8 +46,8 @@ export function render(root) {
         interactive: true,
         ticks: settings.trayTicks || revealTicks,
         yaw: trayYaw,
-        width: 122,
-        height: 132,
+        width: 112,
+        height: 122,
       }));
     };
     if (show === 'tray') drawTray(false);
@@ -60,61 +65,92 @@ export function render(root) {
     stage.replaceChildren(countBox, fb, step2, h('div', { class: 'panel' }, keypad({
       question: 'True count',
       onSubmit: (v) => {
-        const ok = accept.includes(v);
+        const tcOk = accept.includes(v);
         stats.tc.answered++;
-        if (ok) stats.tc.correct++;
+        if (tcOk) stats.tc.correct++;
         saveStats();
         drawStats();
-        if (!ok) buzz(80);
+        if (!tcOk) buzz(80);
         // After answering, reveal calibration ticks on the 3D tray so you can visually verify your estimate.
         if (show === 'tray') drawTray(true);
         stage.lastChild.remove();
-        fb.replaceChildren(h('div', { class: `feedback ${ok ? 'good' : 'bad'}` },
-          h('div', { class: 'fb-head' }, h('span', null, ok ? '✓' : '✗'), `TC ${signed(tc)}`),
+        fb.replaceChildren(h('div', { class: `feedback ${tcOk ? 'good' : 'bad'}` },
+          h('div', { class: 'fb-head' }, h('span', null, tcOk ? '✓' : '✗'), `TC ${signed(tc)}`),
           h('div', { class: 'fb-body' },
             `${signed(rc)} ÷ ${decks} decks = ${(rc / decks).toFixed(2)}, rounded down → ${signed(tc)}.`,
-            !ok && h('div', null, `You said ${signed(v)}.`),
+            !tcOk && h('div', null, `You said ${signed(v)}.`),
             show === 'tray' && accept.length > 1 && h('div', { class: 'muted' }, `Accepted ${accept.map(signed).join(' / ')} (±½ deck reading the tray).`))));
-        askBet(tc);
+        askBet(tc, tcOk);
       },
     })));
 
-    function askBet(tcUsed) {
+    function askBet(tcUsed, tcOk) {
       const want = betUnits(tcUsed, ramp);
       const choices = betChoices(ramp);
       const bar = settings.chips
         ? chipPicker({ unit: ramp.unit, maxBet: Math.max(...ramp.units) * ramp.unit, onBet: (d) => pickBet(d / ramp.unit),
           extra: ramp.wongOut ? [['Sit out', () => pickBet(0)]] : [] })
-        : h('div', { class: 'actions', style: { gridTemplateColumns: `repeat(${Math.min(choices.length, 4)}, 1fr)`, position: 'static', padding: 0, background: 'none' } },
-          choices.map((u) => h('button', { class: 'act unit-bet', onclick: () => pickBet(u) },
-            u === 0 ? 'Sit out' : `${u}u`, h('span', { class: 'kbd' }, u ? `$${u * ramp.unit}` : ''))));
+        : h('div', {
+          class: 'actions bet-row',
+          style: { '--bet-cols': String(choices.length), '--bet-cols-sm': String(Math.min(choices.length, 6)), position: 'static', padding: 0, background: 'none' },
+        },
+        choices.map((u) => h('button', { class: 'act unit-bet', onclick: () => pickBet(u) },
+          u === 0 ? 'Sit out' : `${u}u`, h('span', { class: 'kbd' }, u ? `$${u * ramp.unit}` : ''))));
       step2.replaceChildren(h('div', { class: 'panel' }, h('div', { class: 'small muted' }, `Bet at TC ${signed(tcUsed)}?`), bar));
 
       function pickBet(u) {
-        const ok = u === want;
+        const betOk = u === want;
         stats.bet.answered++;
-        if (ok) stats.bet.correct++;
+        if (betOk) stats.bet.correct++;
         saveStats();
         drawStats();
-        if (!ok) buzz(80);
+        if (!betOk) buzz(80);
+        waitingNext = true;
+        const auto = tcOk && betOk && settings.autoAdvance;
+        const headline = want === 0 ? 'Sit out' : `Bet $${want * ramp.unit} (${want} unit${want > 1 ? 's' : ''})`;
+        if (auto) {
+          step2.replaceChildren(h('div', {
+            class: 'feedback good',
+            onclick: next,
+            style: { cursor: 'pointer' },
+          }, h('div', { class: 'fb-head' }, h('span', null, '✓'), headline)));
+          timer = setTimeout(next, 900);
+          return;
+        }
         const rows = rampRows(ramp);
         const hlIndex = ramp.wongOut && tcUsed <= ramp.wongOutAt ? 0
           : (ramp.wongOut ? 1 : 0) + Math.min(Math.max(tcUsed - 1, 0), ramp.units.length - 1);
-        step2.replaceChildren(h('div', { class: `feedback ${ok ? 'good' : 'bad'}` },
-          h('div', { class: 'fb-head' }, h('span', null, ok ? '✓' : '✗'), want === 0 ? 'Sit out' : `Bet $${want * ramp.unit} (${want} unit${want > 1 ? 's' : ''})`),
-          !ok && h('div', { class: 'fb-body' }, u === 0 ? 'You sat out.' : `You bet $${Math.round(u * ramp.unit)}.`),
+        step2.replaceChildren(h('div', { class: `feedback ${betOk ? 'good' : 'bad'}` },
+          h('div', { class: 'fb-head' }, h('span', null, betOk ? '✓' : '✗'), headline),
+          !betOk && h('div', { class: 'fb-body' }, u === 0 ? 'You sat out.' : `You bet $${Math.round(u * ramp.unit)}.`),
           h('div', { class: 'list' }, rows.map((r, i) => h('div', { class: 'li', style: i === hlIndex ? { background: '#e9c47e22' } : null },
             h('span', { class: 'grow' }, `TC ${r.tc}`), h('span', { class: 'idxv' }, r.units ? `${r.units}u · $${r.units * ramp.unit}` : 'sit out'))))),
-        h('button', { class: 'btn primary block', onclick: next }, 'Next →'));
+        h('button', { class: 'btn primary block', onclick: next }, 'Next hand →'));
       }
     }
   }
 
+  bindKeys(root, (k) => {
+    if (waitingNext && (k === 'enter' || k === ' ')) { next(); return true; }
+    return false;
+  });
+
+  root.addEventListener('bj:tab-show', () => {
+    if (!!settings.chips !== lastChips) {
+      lastChips = !!settings.chips;
+      drawSeg();
+      next();
+    }
+  });
+
   drawSeg();
   drawStats();
   root.append(h('div', { class: 'view-body' },
-    h('div', null, h('h1', { style: { fontSize: '1.3rem' } }, 'True count & bet'),
-      h('p', { class: 'small muted intro' }, 'Divide the running count by decks left (read from the discard tray), round down, then size your bet from your ramp. Edit the ramp in ⚙︎ Settings.')),
-    segEl, statEl, stage));
+    h('div', { class: 'play-head' },
+      h('div', { class: 'play-title' }, h('h1', { style: { fontSize: '1.25rem' } }, 'True count & bet'),
+        h('p', { class: 'small muted intro' }, 'Divide the running count by decks left (read from the discard tray), round down, then size your bet from your ramp. Edit the ramp in ⚙︎ Settings.')),
+      segEl, statEl),
+    stage));
   next();
+  return () => clearTimeout(timer);
 }

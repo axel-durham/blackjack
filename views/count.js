@@ -43,12 +43,18 @@ export function render(root) {
   }, 'Counting mode'));
 
   let stop = () => {};
+  let refreshSetup = null;
   function start() {
     stop();
     setActive(false);
+    refreshSetup = null;
     stage.replaceChildren();
     stop = mode === 'deck' ? deckMode(stage) : tableMode(stage);
   }
+
+  root.addEventListener('bj:tab-show', () => {
+    if (!root.classList.contains('in-session')) refreshSetup?.();
+  });
 
   drawSeg();
   body.append(headEl, segEl, stage);
@@ -168,17 +174,20 @@ export function render(root) {
       h('p', { class: 'small' }, 'A real shoe is dealt to the whole table with natural pauses after the initial deal (for pair cancellation), between seats, and before clearing the felt.'),
       h('div', { class: 'small muted' }, 'Players at the table'),
       seg([[1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6'], [7, '7']], opts.players, (v) => { opts.players = v; saveSettings(); drawOpts(); }, 'Players'),
-      h('div', { class: 'small muted' }, 'Viewing angle (your seat)'),
-      seg([['first', '1st base'], ['middle', 'Middle'], ['third', '3rd base']], settings.seatPos ?? 'middle', (v) => { settings.seatPos = v; saveSettings(); drawOpts(); }, 'Seat angle'),
+      h('div', { class: 'small muted' }, 'Table seat'),
+      seg([['first', '1st base'], ['middle', 'Middle'], ['third', '3rd base']], settings.seatPos ?? 'middle', (v) => { settings.seatPos = v; saveSettings(); drawOpts(); }, 'Table seat'),
       h('div', { class: 'small muted' }, 'Dealing speed'),
       Object.assign(seg(TABLE_SPEEDS, opts.tableSpeed, (v) => { opts.tableSpeed = v; saveSettings(); drawOpts(); }, 'Speed'), { className: 'seg compact' }),
       h('div', { class: 'small muted' }, 'Ask for the count'),
       seg([['round', 'Every round'], ['random', 'Randomly'], ['shoe', 'End of shoe']], opts.ask, (v) => { opts.ask = v; saveSettings(); drawOpts(); }, 'Ask'),
       h('label', { class: 'field' }, h('span', null, 'Also ask for true count'),
         Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { opts.askTc = e.target.checked; saveSettings(); } }), { checked: !!opts.askTc })),
-      h('label', { class: 'field' }, h('span', null, 'Hide hand totals (realistic)', h('small', null, 'Read cards & cancel pairs purely by sight')),
+      h('label', { class: 'field' }, h('span', null, 'Hide hand totals', h('small', null, 'Read cards and cancel pairs by sight without printed totals')),
         Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { settings.hideTotals = e.target.checked; saveSettings(); } }), { checked: !!settings.hideTotals })),
+      h('label', { class: 'field' }, h('span', null, 'Tray calibration ticks', h('small', null, 'Show frosted deck lines on the 3D discard tray')),
+        Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { settings.trayTicks = e.target.checked; saveSettings(); } }), { checked: !!settings.trayTicks })),
       h('button', { class: 'btn primary block', onclick: begin }, 'Deal'));
+    refreshSetup = drawOpts;
     drawOpts();
     el.replaceChildren(optSlot);
 

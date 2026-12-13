@@ -191,7 +191,7 @@ export function trayEl(decksPlayed, totalDecks, {
   caption = true,
   compact = false,
   ticks = settings.trayTicks,
-  yaw = -0.36,
+  yaw = -0.68,
   pitch = 0.32,
   interactive = false,
   onFelt = false,

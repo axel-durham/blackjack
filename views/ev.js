@@ -2,6 +2,7 @@ import { h, seg, put, toast } from '../ui.js';
 import { settings, saveSettings, sessionLog } from '../store.js';
 import { activeSessions, decodePairPayload } from '../engine/log.js';
 import { renderLog } from './log.js';
+import { rulesLabel } from '../engine/rules.js';
 import {
   VEGAS_PRESETS,
   PENETRATIONS,
@@ -550,13 +551,8 @@ export function render(root) {
               Object.assign(settings.ramp, converted);
               Object.assign(settings.rules, st.rules);
               save();
-              const pill = document.getElementById('rules-pill');
-              if (pill) {
-                const r = settings.rules;
-                pill.textContent = [`${r.decks}D`, r.h17 ? 'H17' : 'S17', r.das ? 'DAS' : 'NDAS', r.surrender ? 'LS' : 'no surrender', r.rsa ? 'RSA' : null]
-                  .filter(Boolean).join(' · ') + (r.expanded ? ' · +idx' : '');
-              }
-              toast(`Applied $${converted.unit} unit ramp & rules to Bet drill & Casino.`, true, 2600);
+              window.dispatchEvent(new CustomEvent('bj:settings-sync', { detail: { reset: true, keepCurrent: true } }));
+              toast(`Applied ${rulesLabel(settings.rules)} & $${converted.unit} ramp to trainer.`, true, 2600);
             },
           }, 'Use in trainer'))));
   }
@@ -580,12 +576,12 @@ export function render(root) {
 
   function drawHeader() {
     const n = activeSessions(sessionLog).length;
-    const countLabel = n ? `Results (${n})` : 'Results Log';
+    const countLabel = n ? `Results (${n})` : 'Results log';
     put(headEl,
       h('div', { class: 'ev-head-title' },
-        h('h1', null, mode === 'log' ? 'Session Results Log' : 'Las Vegas 3:2 EV Calculator'),
-        h('span', { class: 'small muted ev-head-sub' }, mode === 'log' ? 'Actual vs. Expected Value' : 'Hi-Lo · 6D & 2D · Single hand')),
-      seg([['calc', 'EV Calculator'], ['log', countLabel]], mode, (v) => {
+        h('h1', null, mode === 'log' ? 'Session results log' : 'Las Vegas 3:2 EV calculator'),
+        h('span', { class: 'small muted ev-head-sub' }, mode === 'log' ? 'Actual vs. expected value' : 'Hi-Lo · 6D & 2D · Single hand')),
+      seg([['calc', 'EV calculator'], ['log', countLabel]], mode, (v) => {
         mode = v;
         const wantHash = v === 'log' ? '#ev/log' : '#ev';
         if (location.hash !== wantHash) history.replaceState(null, '', wantHash);

@@ -74,7 +74,7 @@ export function render(root) {
         h('span', { class: 'grow' }, `TC ${row.tc}`),
         h('span', { class: 'idxv' }, row.units ? `${row.units}u · $${row.units * r.unit}` : 'sit out')))),
       h('p', { class: 'small muted' }, 'True count = running count ÷ decks remaining, rounded down. Raise your bet only when the true count is +2 or better.'),
-      h('a', { class: 'btn ghost block', href: '#ev', style: { textAlign: 'center', textDecoration: 'none' } }, 'Analyze EV & Risk of Ruin →'),
+      h('a', { class: 'btn ghost block', href: '#ev', style: { textAlign: 'center', textDecoration: 'none' } }, 'Analyze EV & risk of ruin →'),
     ];
   }
 
@@ -101,7 +101,7 @@ export function render(root) {
         return row(d ? d.title : id, `${c.wrong}/${c.n} missed`, d ? indexLabel(d) : '');
       })),
       h('p', { class: 'small muted' }, 'See the Strategy tab → “My mistakes” for a heatmap of misses from Basic, Fill and Casino. Progress is stored only on this device.'),
-      h('a', { class: 'btn ghost block', href: '#ev/log', style: { textAlign: 'center', textDecoration: 'none' } }, 'Open Real Casino Results Log →'),
+      h('a', { class: 'btn ghost block', href: '#ev/log', style: { textAlign: 'center', textDecoration: 'none' } }, 'Open session results log →'),
       h('button', { class: 'btn ghost', onclick: () => { if (confirm('Reset all practice stats on this device?')) { resetStats(); draw(); } } }, 'Reset stats'),
     ].filter(Boolean);
   }

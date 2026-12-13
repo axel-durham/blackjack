@@ -40,7 +40,9 @@ function route() {
     mounted.set(name, { el, scroll: 0, cleanup: VIEWS[name].render(el) ?? null });
   }
   current = name;
-  main.scrollTop = mounted.get(name).scroll;
+  const active = mounted.get(name);
+  main.scrollTop = active.scroll;
+  active.el.dispatchEvent(new CustomEvent('bj:tab-show'));
   for (const a of document.querySelectorAll('[data-nav]')) {
     if (a.dataset.nav === name) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -48,10 +50,17 @@ function route() {
 }
 
 // Rule changes invalidate every drill and session in progress.
-function resetViews() {
-  for (const name of [...mounted.keys()]) unmount(name);
+function resetViews(keep = null) {
+  for (const name of [...mounted.keys()]) {
+    if (name !== keep) unmount(name);
+  }
 }
 let settingsDirty = false;
+
+window.addEventListener('bj:settings-sync', (e) => {
+  updatePill();
+  if (e.detail?.reset) resetViews(e.detail.keepCurrent ? current : null);
+});
 
 function updatePill() {
   const r = settings.rules;
@@ -102,7 +111,7 @@ function buildSettings() {
         toggle('Double after split', () => r.das, (v) => { r.das = v; changed(true); }),
         toggle('Late surrender', () => r.surrender, (v) => { r.surrender = v; changed(true); }),
         toggle('Resplit aces (RSA)', () => !!r.rsa, (v) => { r.rsa = v; changed(true); }, 'Allow resplitting aces up to 4 hands (Casino)'),
-        select('Penetration', [[0.65, '65%'], [0.7, '70%'], [0.75, '75%'], [0.8, '80%'], [0.85, '85%']], () => r.penetration,
+        select('Penetration', [[0.5, '50%'], [0.6, '60%'], [0.65, '65%'], [0.67, '67%'], [0.7, '70%'], [0.75, '75%'], [0.8, '80%'], [0.85, '85%']], () => r.penetration,
           (v) => { r.penetration = Number(v); changed(true); }, 'Where the cut card sits (Count & Casino)')),
       h('div', { class: 'section-title' }, 'Deviations'),
       h('div', { class: 'panel' },
@@ -123,26 +132,29 @@ function buildSettings() {
         h('button', { class: 'btn ghost', onclick: () => { Object.assign(ramp, structuredClone(DEFAULT_RAMP), { units: [...DEFAULT_RAMP.units] }); changed(); buildSettings(); } }, 'Reset ramp')),
       h('div', { class: 'section-title' }, 'Table realism'),
       h('div', { class: 'panel' },
-        select('Table seat / viewing angle', [['first', 'First base (right)'], ['middle', 'Middle (center)'], ['third', 'Third base (left)']],
+        select('Table seat', [['first', '1st base (right)'], ['middle', 'Middle (center)'], ['third', '3rd base (left)']],
           () => settings.seatPos ?? 'middle', (v) => { settings.seatPos = v; changed(true); },
-          'Changes your seat on the curved arc and your viewing angle of the 3D discard tray'),
+          'Your seat on the curved arc and viewing angle of the 3D discard tray'),
         toggle('Tray calibration ticks', () => !!settings.trayTicks, (v) => { settings.trayTicks = v; changed(true); },
           'Off by default for realistic estimation; turn on to show frosted deck marks on the 3D tray'),
         toggle('Hide hand totals', () => !!settings.hideTotals, (v) => { settings.hideTotals = v; changed(true); },
-          'Realistic mode: read cards and cancel pairs by sight without printed totals')),
+          'Read cards and cancel pairs by sight without printed hand totals')),
       h('div', { class: 'section-title' }, 'Practice'),
       h('div', { class: 'panel' },
-        toggle('Auto-advance when correct', () => settings.autoAdvance, (v) => { settings.autoAdvance = v; changed(); }),
+        toggle('Auto-advance when correct', () => settings.autoAdvance, (v) => { settings.autoAdvance = v; changed(); },
+          'Automatically move on across Basic, Index, Count, Bet, and Casino'),
         toggle('Vibrate on mistakes', () => settings.haptics, (v) => { settings.haptics = v; changed(); }, 'Android only; iOS Safari ignores it')),
       h('p', { class: 'small muted', style: { padding: '0 4px' } },
         'Shoe charts and indices: Blackjack Apprenticeship (H17/S17). Double-deck chart: Wizard of Odds. ',
         'Double-deck and expanded indices are computed by this app’s EV model, which reproduces BJA’s published indices within ±1.')));
 }
 
-document.getElementById('open-settings').addEventListener('click', () => {
+const openSettings = () => {
   buildSettings();
   dialog.showModal();
-});
+};
+document.getElementById('open-settings').addEventListener('click', openSettings);
+document.getElementById('rules-pill').addEventListener('click', openSettings);
 dialog.addEventListener('close', () => {
   if (settingsDirty) resetViews();
   settingsDirty = false;
