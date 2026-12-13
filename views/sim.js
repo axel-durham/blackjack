@@ -23,10 +23,12 @@ export function render(root) {
   setup();
   return () => {
     alive = false;
+    root.classList.remove('in-session');
     if (session) session.cancelled = true;
   };
 
   function setup() {
+    root.classList.remove('in-session');
     const o = settings.sim;
     o.showCount ??= false;
     o.betting ??= true;
@@ -42,7 +44,7 @@ export function render(root) {
         h('div', { class: 'small muted' }, 'Grade my plays against'),
         seg([[false, 'Basic strategy'], [true, 'Basic + deviations']], settings.deviations !== false, (v) => { settings.deviations = v; saveSettings(); draw(); }, 'Scoring'),
         h('div', { class: 'small muted' }, 'Dealing speed'),
-        seg(TABLE_SPEEDS, o.speed > 5 ? 3 : o.speed, (v) => { o.speed = v; saveSettings(); draw(); }, 'Speed'),
+        Object.assign(seg(TABLE_SPEEDS, o.speed > 5 ? 3 : o.speed, (v) => { o.speed = v; saveSettings(); draw(); }, 'Speed'), { className: 'seg compact' }),
         h('label', { class: 'field' }, h('span', null, 'Betting', h('small', null, 'Off: flat 1-unit bets, no bet grading — just play the hands')),
           Object.assign(h('input', { type: 'checkbox', class: 'switch', onchange: (e) => { o.betting = e.target.checked; saveSettings(); draw(); } }), { checked: o.betting })),
         o.betting && h('label', { class: 'field' }, h('span', null, 'Bet with chips', h('small', null, `Stack $ chips instead of tapping units ($${settings.ramp.unit} unit)`)),
@@ -71,11 +73,20 @@ export function render(root) {
   }
 
   function play() {
+    root.classList.add('in-session');
     const rules = settings.rules;
     const ramp = settings.ramp;
     const o = settings.sim;
+    const CANCEL = Symbol('cancel');
+    let cancelWait = null;
     const token = { cancelled: false };
     session = token;
+    const endNow = () => {
+      token.cancelled = true;
+      barSlot.replaceChildren();
+      panel.replaceChildren();
+      cancelWait?.();
+    };
     const seats = o.players + 1;
     const seatPos = seats === 1 ? 'middle' : (settings.seatPos ?? 'middle');
     const hero = seatIndexForPos(seats, seatPos);
@@ -96,8 +107,8 @@ export function render(root) {
     const mainEl = document.getElementById('main');
     if (mainEl) mainEl.scrollTop = 0;
     const draw = (extra = {}) => {
-      top.replaceChildren(shoeInfo(table, rules, { showCount: o.showCount, compact: true, seatPos }),
-        h('div', { class: 'statline', style: { marginTop: '8px' } },
+      top.replaceChildren(shoeInfo(table, rules, { showCount: o.showCount, compact: true, seatPos, onEnd: endNow }),
+        h('div', { class: 'statline' },
           h('span', null, 'Net ', h('b', null, fmtSigned(s.net))),
           h('span', null, 'Plays ', h('b', null, pct(s.playOk, s.plays))),
           o.betting && h('span', null, 'Bets ', h('b', null, pct(s.betOk, s.bets))),
@@ -109,7 +120,33 @@ export function render(root) {
       buzz(90);
       toast(text);
     };
-    const waitFor = (build) => new Promise((resolve) => build(resolve));
+    const waitFor = (build) => new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => {
+        if (settled) return;
+        settled = true;
+        cancelWait = null;
+        resolve(v);
+      };
+      cancelWait = () => done(CANCEL);
+      build(done);
+    });
+    const pauseOrTap = (ms) => waitFor((done) => {
+      const t = setTimeout(() => finish('timeout'), ms);
+      const onTap = () => finish('tap');
+      const onKey = (e) => {
+        if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); finish('key'); }
+      };
+      const finish = (v) => {
+        clearTimeout(t);
+        felt.removeEventListener('click', onTap);
+        document.removeEventListener('keydown', onKey);
+        done(v);
+      };
+      cancelWait = () => finish(CANCEL);
+      felt.addEventListener('click', onTap, { once: true });
+      document.addEventListener('keydown', onKey);
+    });
     const acceptTcs = () => plausibleTrueCounts(table.rc, table.decks);
 
     (async () => {
@@ -124,7 +161,7 @@ export function render(root) {
 
         // Surprise count check before the bet.
         if (o.checks && table.round > 0 && Math.random() < 0.3) {
-          await waitFor((done) => {
+          const chk = await waitFor((done) => {
             panel.replaceChildren();
             barSlot.replaceChildren(h('div', { class: 'bar-popup' }, keypad({
               question: 'Count check: running count?',
@@ -136,10 +173,11 @@ export function render(root) {
                 } else mistake(`Count check: it was ${signed(table.rc)}, you said ${signed(v)}.`);
                 barSlot.replaceChildren();
                 draw();
-                done();
+                done(v);
               },
             })));
           });
+          if (chk === CANCEL || token.cancelled || !alive) break;
         }
 
         // Bet (flat 1 unit when betting practice is off).
@@ -148,18 +186,16 @@ export function render(root) {
         const bet = !o.betting ? 1 : await waitFor((done) => {
           panel.replaceChildren(h('div', { class: 'small muted', style: { textAlign: 'center' } }, 'Place your bet'));
           if (chips) {
-            const extra = [['Leave', () => done(null)]];
-            if (ramp.wongOut) extra.unshift(['Sit out', () => done(0)]);
+            const extra = ramp.wongOut ? [['Sit out', () => done(0)]] : [];
             barSlot.replaceChildren(chipPicker({ unit: ramp.unit, maxBet: Math.max(...ramp.units) * ramp.unit, initial: lastStack, extra,
               onBet: (d, stack) => { lastStack = stack; done(d / ramp.unit); } }));
             return;
           }
           const choices = betChoices(ramp);
-          barSlot.replaceChildren(h('div', { class: 'actions bet-row', style: { '--bet-cols': String(choices.length + 1), '--bet-cols-sm': String(Math.min(choices.length, 4)) } },
-            choices.map((u) => h('button', { class: 'act unit-bet', onclick: () => done(u) }, u === 0 ? 'Sit out' : `${u}u`)),
-            h('button', { class: 'act H', onclick: () => done(null) }, 'Leave')));
+          barSlot.replaceChildren(h('div', { class: 'actions bet-row', style: { '--bet-cols': String(choices.length), '--bet-cols-sm': String(Math.min(choices.length, 6)) } },
+            choices.map((u) => h('button', { class: 'act unit-bet', onclick: () => done(u) }, u === 0 ? 'Sit out' : `${u}u`))));
         });
-        if (bet === null) break;
+        if (bet === CANCEL || bet === null || token.cancelled || !alive) break;
         if (o.betting) {
           s.bets++;
           if ([...wants].some((u) => Math.abs(u - bet) < 1e-9)) s.betOk++;
@@ -172,7 +208,7 @@ export function render(root) {
         const gen = playRound(table, bets, [hero]);
         let step = gen.next();
         while (!step.done) {
-          if (token.cancelled || !alive) return;
+          if (token.cancelled || !alive) break;
           const ev = step.value;
           if (ev.type === 'turn') {
             turn = { seat: ev.seat, hand: ev.hand };
@@ -190,6 +226,7 @@ export function render(root) {
                 h('button', { class: 'act yes', onclick: () => done(true) }, 'Insurance'),
                 h('button', { class: 'act no', onclick: () => done(false) }, 'No insurance')));
             });
+            if (take === CANCEL || token.cancelled || !alive) break;
             // Basic strategy never takes insurance; with deviations it's an index play (TC +3).
             const withDevs = settings.deviations !== false;
             const right = withDevs ? new Set(acceptTcs().map((tc) => shouldInsure(rules, { tc, rc: table.rc }))) : new Set([false]);
@@ -215,6 +252,7 @@ export function render(root) {
                 return false;
               });
             });
+            if (action === CANCEL || token.cancelled || !alive) break;
             barSlot.replaceChildren();
             const count = { rc: table.rc, tc: table.tc };
             // Scoring mode is read live, so it can be switched mid-session.
@@ -249,6 +287,7 @@ export function render(root) {
           }
           step = gen.next();
         }
+        if (token.cancelled || !alive) break;
         turn = null;
         s.rounds++;
         const net = table.seats[hero].hands.reduce((a, hd) => a + hd.net, 0);
@@ -259,22 +298,23 @@ export function render(root) {
           panel.replaceChildren(h('div', { class: 'small', style: { textAlign: 'center', fontWeight: 700, color: net > 0 ? 'var(--good)' : net < 0 ? 'var(--bad)' : 'var(--muted)' } },
             net ? fmtSigned(net) : 'Push'));
         }
-        await waitFor((done) => {
-          barSlot.replaceChildren(h('div', { class: 'actions two' },
-            h('button', { class: 'btn ghost', onclick: () => done('end') }, 'End session'),
-            h('button', { class: 'btn primary', onclick: () => done('next') }, 'Next round')));
-          bindKeys(barSlot.firstChild, (k) => { if (k === 'enter' || k === ' ') { done('next'); return true; } return false; });
-        }).then(async (v) => {
-          if (v === 'end') token.cancelled = true;
-          else {
-            barSlot.replaceChildren();
-            panel.replaceChildren();
-            draw({ sweeping: true });
-            await sleep(300, root);
-          }
-        });
+        if (settings.autoAdvance) {
+          const r = await pauseOrTap(o.betting ? 850 : 1200);
+          if (r === CANCEL || token.cancelled || !alive) break;
+        } else {
+          const r = await waitFor((done) => {
+            barSlot.replaceChildren(h('div', { class: 'actions one' },
+              h('button', { class: 'btn primary', onclick: () => done('next') }, 'Next round →')));
+            bindKeys(barSlot.firstChild, (k) => { if (k === 'enter' || k === ' ') { done('next'); return true; } return false; });
+          });
+          if (r === CANCEL || token.cancelled || !alive) break;
+        }
+        barSlot.replaceChildren();
+        panel.replaceChildren();
+        draw({ sweeping: true });
+        await sleep(260, root);
       }
-      summary(s);
+      if (alive) summary(s);
     })();
   }
 
@@ -298,6 +338,7 @@ export function render(root) {
 
   function summary(s) {
     if (!alive) return;
+    root.classList.remove('in-session');
     const mode = settings.deviations !== false ? 'deviations' : 'basic';
     const rec = { ts: Date.now(), mode, rounds: s.rounds, net: s.net, plays: s.plays, playOk: s.playOk, bets: s.bets, betOk: s.betOk, counts: s.counts, countOk: s.countOk };
     if (s.rounds) {

@@ -203,13 +203,14 @@ export function tableEl(table, opts = {}) {
 /**
  * Compact table status strip above the felt (the 3D discard tray itself now lives on the felt).
  */
-export function shoeInfo(table, rules, { showCount = false, compact = false, seatPos = null } = {}) {
+export function shoeInfo(table, rules, { showCount = false, compact = false, seatPos = null, onEnd = null, endLabel = 'End' } = {}) {
   const pos = seatPos ?? settings.seatPos ?? 'middle';
   return h('div', { class: `count-strip table-hud ${compact ? 'compact' : ''}` },
     h('div', { class: 'metric' }, h('span', { class: 'k' }, 'Shoe'), h('span', { class: 'v' }, `${rules.decks}D`)),
     h('div', { class: 'metric' }, h('span', { class: 'k' }, 'Round'), h('span', { class: 'v' }, String(table.round))),
     h('div', { class: 'metric' }, h('span', { class: 'k' }, 'Seat'), h('span', { class: 'v hud-seat' }, seatPosLabel(pos))),
-    showCount && h('div', { class: 'metric' }, h('span', { class: 'k' }, 'RC / TC'), h('span', { class: 'v' }, `${table.rc} / ${table.tc}`)));
+    showCount && h('div', { class: 'metric' }, h('span', { class: 'k' }, 'RC / TC'), h('span', { class: 'v' }, `${table.rc} / ${table.tc}`)),
+    onEnd && h('button', { class: 'hud-end', onclick: onEnd }, endLabel));
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -446,6 +446,24 @@ main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling
 .count-strip.table-hud .metric .v { font-size: 1.15rem; }
 .count-strip.table-hud .metric .v.hud-seat { font-size: 1rem; color: var(--gold); }
 .count-strip .metric { flex: 1; min-width: 0; }
+.hud-end {
+  align-self: center;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #ffffff2a;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-size: .74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hud-end:active { background: rgba(255, 255, 255, 0.14); }
+.play-top { display: flex; flex-direction: column; gap: 6px; }
+.play-top-info { min-width: 0; }
+.count-stage { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+.deck-hud { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.deck-felt { flex: 1; justify-content: center; width: 100%; }
 .metric .k { display: block; font-size: .66rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
 .metric .v { font-family: Manrope, sans-serif; font-weight: 800; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
 
@@ -499,7 +517,8 @@ main { flex: 1; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling
 }
 .actions.two { grid-template-columns: 1fr 1fr; }
 .actions.one { grid-template-columns: 1fr; }
-.actions.bet-row { grid-template-columns: repeat(var(--bet-cols-sm, 4), 1fr); }
+.actions.bet-row { grid-template-columns: repeat(var(--bet-cols-sm, 6), minmax(0, 1fr)); }
+.actions.bet-row .act { padding: 0 2px; font-size: .8rem; }
 .actions.one .btn, .actions.two .btn { min-height: 58px; white-space: nowrap; }
 .act {
   min-height: 58px; border-radius: 12px; font-weight: 800; font-size: .86rem; color: var(--ink);
@@ -845,8 +864,10 @@ dialog.sheet::backdrop { background: #050c0bcc; }
   .play-head .intro { display: none; }
   .play-head .seg { flex: 0 1 auto; }
   .play-head .statline { margin-left: auto; gap: 14px; }
-  .play-top { display: flex; align-items: center; gap: 16px; flex-wrap: nowrap; }
-  .play-top .count-strip { flex: 1; padding: 5px 14px; }
+  .play-top { display: flex; flex-direction: row; align-items: center; gap: 16px; flex-wrap: nowrap; }
+  .play-top-info,
+  .play-top .count-strip { flex: 1; }
+  .play-top .count-strip { padding: 5px 14px; }
   .play-top .statline { margin-top: 0 !important; flex-wrap: nowrap; white-space: nowrap; }
 
   /* Fill available desktop height cleanly right down to the action bar without vertical overflow */
@@ -920,6 +941,63 @@ dialog.sheet::backdrop { background: #050c0bcc; }
 
   .card.big { --card-w: clamp(140px, 15dvh, 196px); }
   .flash-stage { min-height: clamp(280px, 44dvh, 460px); }
+}
+@media (max-width: 899px) {
+  :root { --tabs-h: 54px; }
+  .top { padding: calc(env(safe-area-inset-top) + 6px) 12px 6px; gap: 8px; }
+  .brand { font-size: .96rem; }
+  .icon-btn { width: 34px; height: 34px; font-size: 1.15rem; }
+  .tabs a .ti { font-size: 1.12rem; }
+  .play-head .intro { display: none; }
+  .view.view-play:has(.felt-slot),
+  .view.view-play.in-session { height: 100%; }
+  .view.view-play:has(.felt-slot) .view-body,
+  .view.view-play.in-session .view-body {
+    padding: 8px 10px 6px;
+    gap: 6px;
+    min-height: 0;
+  }
+  .view.view-play:has(.felt-slot) .play-head { gap: 6px; }
+  .view.view-play:has(.felt-slot) .play-title h1 { font-size: 1.05rem !important; }
+  .view.view-play:has(.felt-slot) .play-head .seg button { min-height: 34px; padding: 6px 8px; font-size: .8rem; }
+  .view.view-play:has(.felt-slot) .statline,
+  .view.view-play.in-session .statline { font-size: .75rem; gap: 10px; }
+  .view.view-play:has(.felt-slot) .count-strip { padding: 6px 10px; gap: 6px; }
+  .view.view-play:has(.felt-slot) .count-strip .metric .k { font-size: .58rem; margin-bottom: 1px; }
+  .view.view-play:has(.felt-slot) .count-strip .metric .v { font-size: 1rem; }
+  .view.view-play:has(.felt-slot) .count-strip.table-hud .metric .v.hud-seat { font-size: .9rem; }
+  .view.view-play:has(.felt-slot) .casino-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .view.view-play:has(.felt-slot) .casino-table {
+    flex: 1;
+    justify-content: space-between;
+    min-height: 0;
+    padding: 12px 8px 20px;
+  }
+  .view.view-play:has(.felt-slot) .casino-table.single-felt { padding: 12px 10px 16px; }
+  .view.view-play:has(.felt-slot) .seats-arc { padding-top: 2px; padding-bottom: 24px; }
+  .view.view-play:has(.felt-slot) .casino-table[data-seats="4"] .seats-arc { padding-bottom: 28px; }
+  .view.view-play:has(.felt-slot) .casino-table[data-seats="5"] .seats-arc,
+  .view.view-play:has(.felt-slot) .casino-table[data-seats="6"] .seats-arc,
+  .view.view-play:has(.felt-slot) .casino-table[data-seats="7"] .seats-arc { padding-bottom: 34px; }
+  .view.view-play:has(.felt-slot) .bar-slot { height: 68px; }
+  .view.view-play:has(.felt-slot) .bar-slot .actions { padding: 6px 10px 8px; gap: 5px; }
+  .view.view-play:has(.felt-slot) .bar-slot .act,
+  .view.view-play:has(.felt-slot) .bar-slot .actions.one .btn,
+  .view.view-play:has(.felt-slot) .bar-slot .actions.two .btn { min-height: 54px; }
+  .view.view-play:has(.felt-slot) .chip-picker { padding: 8px 12px 10px; gap: 7px; }
+  .view.view-play:has(.felt-slot) .chip-display { min-height: 40px; }
+  .view.view-play:has(.felt-slot) .chip-amount { font-size: 1.35rem; }
+  .chip { width: 48px; height: 48px; font-size: .78rem; }
+  .view.view-play:has(.felt-slot) .chip-tools .btn { min-height: 36px; padding: 6px 10px; }
+  .view.view-play:has(.felt-slot) .btn.deal { min-height: 44px; }
+  .view.view-play .prompt-sheet .keypad button,
+  .view.view-play .bar-popup .keypad button { min-height: 42px; font-size: 1.15rem; }
+  .view.view-play .prompt-sheet .kp-display,
+  .view.view-play .bar-popup .kp-display { min-height: 42px; }
+}
+@media (max-width: 899px) and (max-height: 600px) {
+  .view.view-play:has(.felt-slot),
+  .view.view-play.in-session { height: auto; }
 }
 @media (max-height: 820px) {
   .keypad button { min-height: 44px; font-size: 1.15rem; }

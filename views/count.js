@@ -1,4 +1,4 @@
-import { h, seg, cardEl, keypad, buzz } from '../ui.js';
+import { h, seg, cardEl, keypad, buzz, toast } from '../ui.js';
 import { settings, saveSettings, stats, saveStats, pct } from '../store.js';
 import { buildDecks, shuffle, Shoe, hiLo, randInt } from '../engine/cards.js';
 import { signed, trueCount, plausibleTrueCounts } from '../engine/count.js';
@@ -26,8 +26,16 @@ export function render(root) {
   root.classList.add('view-play');
   let alive = true;
   const body = h('div', { class: 'view-body' });
-  const segEl = h('div');
-  const stage = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '12px' } });
+  const headEl = h('div', { class: 'count-setup-head' },
+    h('h1', { style: { fontSize: '1.3rem' } }, 'Counting'),
+    h('p', { class: 'small muted' }, 'Hi-Lo: 2–6 are +1, 7–9 are 0, tens and aces are −1.'));
+  const segEl = h('div', { class: 'count-setup-seg' });
+  const stage = h('div', { class: 'count-stage' });
+  const setActive = (on) => {
+    root.classList.toggle('in-session', on);
+    headEl.hidden = on;
+    segEl.hidden = on;
+  };
   const drawSeg = () => segEl.replaceChildren(seg([['table', 'Full table'], ['deck', 'Deck countdown']], mode, (v) => {
     mode = v;
     drawSeg();
@@ -37,24 +45,24 @@ export function render(root) {
   let stop = () => {};
   function start() {
     stop();
+    setActive(false);
     stage.replaceChildren();
     stop = mode === 'deck' ? deckMode(stage) : tableMode(stage);
   }
 
   drawSeg();
-  body.append(
-    h('div', null, h('h1', { style: { fontSize: '1.3rem' } }, 'Counting'),
-      h('p', { class: 'small muted' }, 'Hi-Lo: 2–6 are +1, 7–9 are 0, tens and aces are −1.')),
-    segEl, stage);
+  body.append(headEl, segEl, stage);
   root.append(body);
   start();
   return () => {
     alive = false;
+    setActive(false);
     stop();
   };
 
   // ---------------- deck countdown ----------------
   function deckMode(el) {
+    setActive(false);
     let run = { cancelled: false };
     const speedLabel = h('div', { class: 'small muted' });
     const speedSeg = h('div');
@@ -89,14 +97,20 @@ export function render(root) {
       run.cancelled = true;
       run = { cancelled: false };
       const my = run;
+      setActive(true);
       const deck = shuffle(buildDecks(1));
       const removed = randInt(Math.random, 1, 3);
       const shown = deck.slice(removed);
       const answerRc = shown.reduce((s, c) => s + hiLo(c), 0);
       const flashSlot = h('div', { class: 'flash-stage' });
-      const progress = h('div', { class: 'timer' });
-      el.replaceChildren(h('div', { class: 'felt' }, flashSlot, progress),
-        h('button', { class: 'btn ghost block', onclick: () => { my.cancelled = true; deckMode(el); } }, 'Stop'));
+      const progress = h('div', { class: 'timer' }, `0 / ${shown.length}`);
+      const stopNow = () => { my.cancelled = true; deckMode(el); };
+      el.replaceChildren(
+        h('div', { class: 'deck-hud' },
+          h('span', { class: 'small muted' }, 'Deck countdown'),
+          progress,
+          h('button', { class: 'hud-end', onclick: stopNow }, 'Stop')),
+        h('div', { class: 'felt deck-felt' }, flashSlot));
       const t0 = performance.now();
       const step = opts.flash;
       for (let i = 0; i < shown.length; i += step) {
@@ -108,38 +122,43 @@ export function render(root) {
       }
       const secs = (performance.now() - t0) / 1000;
       if (my.cancelled || !alive) return;
-      el.replaceChildren(h('div', { class: 'panel' },
-        h('p', { class: 'small muted' }, `${shown.length} cards in ${secs.toFixed(1)}s`),
-        keypad({
-          question: 'Running count',
-          onSubmit: (v) => {
-            const ok = v === answerRc;
-            stats.count.checks++;
-            if (ok) stats.count.correct++;
-            if (ok && (!stats.count.deckBest || secs < stats.count.deckBest)) stats.count.deckBest = secs;
-            stats.count.history.push({ mode: 'deck', ok, secs: Math.round(secs * 10) / 10, ts: Date.now() });
-            stats.count.history = stats.count.history.slice(-200);
-            saveStats();
-            if (!ok) buzz(120);
-            const missing = deck.slice(0, removed);
-            el.replaceChildren(h('div', { class: `feedback ${ok ? 'good' : 'bad'}` },
-              h('div', { class: 'fb-head' }, ok ? '✓ Correct' : `✗ It was ${signed(answerRc)}`),
-              h('div', { class: 'fb-body' },
-                !ok && h('div', null, `You said ${signed(v)}.`),
-                `Removed cards: `, missing.map((c) => `${c.rank === 'T' ? '10' : c.rank}${c.suit}`).join(' '),
-                ` (their tags total ${signed(-answerRc)}, which is why the deck didn’t end at 0). `,
-                `Time ${secs.toFixed(1)}s.`)),
-            h('div', { class: 'row' },
-              h('button', { class: 'btn primary', onclick: go }, 'Again'),
-              h('button', { class: 'btn ghost', onclick: () => deckMode(el) }, 'Settings')));
-          },
-        })));
+      el.replaceChildren(
+        h('div', { class: 'deck-hud' },
+          h('span', { class: 'small muted' }, `${shown.length} cards in ${secs.toFixed(1)}s`),
+          h('button', { class: 'hud-end', onclick: stopNow }, 'Settings')),
+        h('div', { class: 'panel' },
+          keypad({
+            question: 'Running count',
+            onSubmit: (v) => {
+              const ok = v === answerRc;
+              stats.count.checks++;
+              if (ok) stats.count.correct++;
+              if (ok && (!stats.count.deckBest || secs < stats.count.deckBest)) stats.count.deckBest = secs;
+              stats.count.history.push({ mode: 'deck', ok, secs: Math.round(secs * 10) / 10, ts: Date.now() });
+              stats.count.history = stats.count.history.slice(-200);
+              saveStats();
+              if (!ok) buzz(120);
+              const missing = deck.slice(0, removed);
+              el.replaceChildren(
+                h('div', { class: `feedback ${ok ? 'good' : 'bad'}` },
+                  h('div', { class: 'fb-head' }, ok ? '✓ Correct' : `✗ It was ${signed(answerRc)}`),
+                  h('div', { class: 'fb-body' },
+                    !ok && h('div', null, `You said ${signed(v)}.`),
+                    `Removed cards: `, missing.map((c) => `${c.rank === 'T' ? '10' : c.rank}${c.suit}`).join(' '),
+                    ` (their tags total ${signed(-answerRc)}, which is why the deck didn’t end at 0). `,
+                    `Time ${secs.toFixed(1)}s.`)),
+                h('div', { class: 'row' },
+                  h('button', { class: 'btn primary', onclick: go }, 'Again'),
+                  h('button', { class: 'btn ghost', onclick: () => deckMode(el) }, 'Settings')));
+            },
+          })));
     }
     return () => { run.cancelled = true; };
   }
 
   // ---------------- full table ----------------
   function tableMode(el) {
+    setActive(false);
     const opts = settings.count;
     opts.ask ??= 'random';
     opts.tableSpeed ??= 2;
@@ -152,7 +171,7 @@ export function render(root) {
       h('div', { class: 'small muted' }, 'Viewing angle (your seat)'),
       seg([['first', '1st base'], ['middle', 'Middle'], ['third', '3rd base']], settings.seatPos ?? 'middle', (v) => { settings.seatPos = v; saveSettings(); drawOpts(); }, 'Seat angle'),
       h('div', { class: 'small muted' }, 'Dealing speed'),
-      seg(TABLE_SPEEDS, opts.tableSpeed, (v) => { opts.tableSpeed = v; saveSettings(); drawOpts(); }, 'Speed'),
+      Object.assign(seg(TABLE_SPEEDS, opts.tableSpeed, (v) => { opts.tableSpeed = v; saveSettings(); drawOpts(); }, 'Speed'), { className: 'seg compact' }),
       h('div', { class: 'small muted' }, 'Ask for the count'),
       seg([['round', 'Every round'], ['random', 'Randomly'], ['shoe', 'End of shoe']], opts.ask, (v) => { opts.ask = v; saveSettings(); drawOpts(); }, 'Ask'),
       h('label', { class: 'field' }, h('span', null, 'Also ask for true count'),
@@ -167,12 +186,14 @@ export function render(root) {
       const rules = settings.rules;
       const token = { cancelled: false };
       session = token;
+      setActive(true);
       const shoe = new Shoe(rules.decks, rules.penetration);
       const table = new TableState(shoe, rules, opts.players);
       const pace = tablePace(opts.tableSpeed);
-      const info = h('div');
+      const top = h('div', { class: 'play-top' });
+      const info = h('div', { class: 'play-top-info' });
       const felt = h('div', { class: 'felt-slot' });
-      const prompt = h('div', { class: 'bar-slot prompt-sheet' });
+      const prompt = h('div', { class: 'prompt-sheet' });
       let checks = 0;
       let good = 0;
       const score = h('div', { class: 'statline' });
@@ -180,16 +201,26 @@ export function render(root) {
         h('span', null, 'Checks ', h('b', null, `${good}/${checks}`)),
         h('span', null, 'All-time ', h('b', null, pct(stats.count.correct, stats.count.checks))));
       drawScore();
-      const stopBtn = h('button', { class: 'btn ghost block', onclick: () => { token.cancelled = true; tableMode(el); } }, 'End session');
-      el.replaceChildren(score, info, felt, stopBtn, prompt);
+      top.append(info, score);
+      const endSession = () => { token.cancelled = true; tableMode(el); };
+      el.replaceChildren(top, felt, prompt);
       const mainEl = document.getElementById('main');
       if (mainEl) mainEl.scrollTop = 0;
       const draw = (turn, extra = {}) => {
-        info.replaceChildren(shoeInfo(table, rules, { seatPos: settings.seatPos }));
+        info.replaceChildren(shoeInfo(table, rules, { compact: true, seatPos: settings.seatPos, onEnd: endSession }));
         felt.replaceChildren(tableEl(table, { turn, totals: !settings.hideTotals, seatPos: settings.seatPos, rules, ...extra }));
       };
 
       const ask = (question, answer, accept = [answer]) => new Promise((resolve) => {
+        let done = false;
+        let autoTimer = null;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(autoTimer);
+          prompt.replaceChildren();
+          resolve();
+        };
         prompt.replaceChildren(h('div', { class: 'panel' }, keypad({
           question,
           onSubmit: (v) => {
@@ -203,10 +234,16 @@ export function render(root) {
             saveStats();
             drawScore();
             if (!ok) buzz(120);
-            prompt.replaceChildren(h('div', { class: `feedback ${ok ? 'good' : 'bad'}` },
-              h('div', { class: 'fb-head' }, ok ? '✓ Correct' : `✗ It’s ${signed(answer)}`),
-              !ok && h('div', { class: 'fb-body' }, `You said ${signed(v)}.`),
-              h('button', { class: 'btn primary block', onclick: () => { prompt.replaceChildren(); resolve(); } }, 'Continue')));
+            const auto = ok && settings.autoAdvance;
+            prompt.replaceChildren(h('div', {
+              class: `feedback ${ok ? 'good' : 'bad'}`,
+              onclick: finish,
+              style: { cursor: 'pointer' },
+            },
+            h('div', { class: 'fb-head' }, ok ? `✓ ${signed(answer)}` : `✗ It’s ${signed(answer)}`),
+            !ok && h('div', { class: 'fb-body' }, `You said ${signed(v)}.`),
+            !auto && h('button', { class: 'btn primary block', onclick: (e) => { e.stopPropagation(); finish(); } }, 'Continue')));
+            if (auto) autoTimer = setTimeout(finish, 750);
           },
         })));
       });
@@ -216,9 +253,7 @@ export function render(root) {
         let askAfter = randInt(Math.random, 1, 3);
         while (!token.cancelled && alive) {
           if (table.shuffleIfNeeded()) {
-            prompt.replaceChildren(h('div', { class: 'feedback good' }, h('div', { class: 'fb-head' }, '♻ Shuffle'), h('div', { class: 'fb-body' }, 'New shoe. The count resets to 0.')));
-            await sleep(1400, root);
-            prompt.replaceChildren();
+            toast('♻ Shuffle: new shoe, count resets to 0.', true, 1600);
           }
           let turn = null;
           for (const ev of playRound(table, Array(opts.players).fill(1))) {
